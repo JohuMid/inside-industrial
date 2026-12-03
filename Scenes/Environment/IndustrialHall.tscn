@@ -1,0 +1,13 @@
+[gd_scene format=3 uid="uid://cg1qwrm4k11u8"]
+
+[ext_resource type="PackedScene" uid="uid://bxdrhm3ibplud" path="res://Assets/Environment/IndustrialHall/Industrial_Hall_05_Lighting_Detail_Nobake.glb" id="1_g4tff"]
+
+[node name="IndustrialHall" type="Node3D" unique_id=27058355]
+
+[node name="Industrial_Hall_05_Lighting_Detail_Nobake" parent="." unique_id=236177833 instance=ExtResource("1_g4tff")]
+
+[node name="Lighting" type="Node3D" parent="." unique_id=1901096709]
+
+[node name="Gameplay" type="Node3D" parent="." unique_id=1061525836]
+
+[node name="Markers" type="Node3D" parent="." unique_id=1167102897]
