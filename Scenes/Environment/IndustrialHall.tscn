@@ -1,13 +1,117 @@
 [gd_scene format=3 uid="uid://cg1qwrm4k11u8"]
 
 [ext_resource type="PackedScene" uid="uid://bxdrhm3ibplud" path="res://Assets/Environment/IndustrialHall/Industrial_Hall_05_Lighting_Detail_Nobake.glb" id="1_g4tff"]
+[ext_resource type="PackedScene" uid="uid://b6ftdp355kjwd" path="res://Scenes/Player/Player.tscn" id="2_k3r8t"]
+[ext_resource type="Script" uid="uid://cfvkh6efrqlrh" path="res://Scripts/Camera/CameraFollow.gd" id="3_ylqvr"]
+
+[sub_resource type="Environment" id="Environment_bjqgx"]
+background_mode = 1
+background_color = Color(0.0627451, 0.09019608, 0.11764706, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.50980395, 0.58431375, 0.6431373, 1)
+ambient_light_energy = 0.9
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.014
+volumetric_fog_albedo = Color(0.5294118, 0.6, 0.654902, 1)
+volumetric_fog_anisotropy = 0.25
+volumetric_fog_length = 30.0
 
 [node name="IndustrialHall" type="Node3D" unique_id=27058355]
 
 [node name="Industrial_Hall_05_Lighting_Detail_Nobake" parent="." unique_id=236177833 instance=ExtResource("1_g4tff")]
 
+[node name="Window_Glass" parent="Industrial_Hall_05_Lighting_Detail_Nobake" index="88" unique_id=730714781]
+cast_shadow = 0
+
+[node name="Window_Glass_Left" parent="Industrial_Hall_05_Lighting_Detail_Nobake" index="89" unique_id=787522011]
+cast_shadow = 0
+
 [node name="Lighting" type="Node3D" parent="." unique_id=1901096709]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="Lighting" unique_id=1541576498]
+environment = SubResource("Environment_bjqgx")
+
+[node name="Light_Cool_Main" type="DirectionalLight3D" parent="Lighting" unique_id=46170506]
+transform = Transform3D(0.96592575, 0.1484525, -0.21201216, 0, 0.81915206, 0.57357645, 0.258819, -0.5540323, 0.7912401, -3.8895717, 17.637627, 0.82873154)
+light_color = Color(0.7607843, 0.827451, 0.8862745, 1)
+light_energy = 1.2
+light_angular_distance = 2.0
+shadow_enabled = true
+
+[node name="WindowLights" type="Node3D" parent="Lighting" unique_id=947351658]
+
+[node name="WindowLight_Left" type="SpotLight3D" parent="Lighting/WindowLights" unique_id=2128161055]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 10.5, 8)
+light_color = Color(0.77254903, 0.84705883, 0.9098039, 1)
+light_energy = 5.0
+light_volumetric_fog_energy = 1.5
+shadow_enabled = true
+spot_range = 22.0
+spot_angle = 35.0
+
+[node name="WindowLight_Right" type="SpotLight3D" parent="Lighting/WindowLights" unique_id=1820739402]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 10.5, 8)
+light_color = Color(0.7490196, 0.8352941, 0.9098039, 1)
+light_energy = 4.5
+shadow_enabled = true
+spot_range = 16.0
+spot_angle = 30.0
+
+[node name="RoofLights" type="Node3D" parent="Lighting" unique_id=1651586669]
+
+[node name="RoofLight_01" type="SpotLight3D" parent="Lighting/RoofLights" unique_id=499181455]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, -8, 14, -0.5)
+light_color = Color(0.8156863, 0.87058824, 0.91764706, 1)
+light_energy = 4.5
+light_volumetric_fog_energy = 2.0
+shadow_enabled = true
+spot_range = 16.0
+spot_angle = 27.0
+
+[node name="RoofLight_02" type="SpotLight3D" parent="Lighting/RoofLights" unique_id=2111305108]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 12, 13.8, -0.5)
+light_color = Color(0.7490196, 0.81960785, 0.8784314, 1)
+light_energy = 3.5
+light_volumetric_fog_energy = 1.5
+spot_range = 14.0
+spot_angle = 25.0
+
+[node name="PracticalLights" type="Node3D" parent="Lighting" unique_id=498998369]
+
+[node name="HangingLamp_01" type="OmniLight3D" parent="Lighting/PracticalLights" unique_id=1632356306]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 7.4975953, 1)
+light_color = Color(1, 0.827451, 0.627451, 1)
+light_volumetric_fog_energy = 0.8
+shadow_enabled = true
+omni_range = 8.0
+
+[node name="HangingLamp_02" type="OmniLight3D" parent="Lighting/PracticalLights" unique_id=1187154679]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 7.5, 0)
+light_color = Color(0.90588236, 0.81960785, 0.70980394, 1)
+light_energy = 0.8
+light_volumetric_fog_energy = 0.5
+omni_range = 6.0
+
+[node name="CameraFill" type="OmniLight3D" parent="Lighting" unique_id=755297952]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, -5)
+light_color = Color(0.6156863, 0.6862745, 0.74509805, 1)
+light_energy = 2.0
+light_specular = 0.2
+omni_range = 20.0
 
 [node name="Gameplay" type="Node3D" parent="." unique_id=1061525836]
 
+[node name="Player" parent="Gameplay" unique_id=641735444 instance=ExtResource("2_k3r8t")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -3.3293457)
+
+[node name="CameraRig" type="Node3D" parent="." unique_id=1790333925]
+script = ExtResource("3_ylqvr")
+target_path = NodePath("../Gameplay/Player")
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig" unique_id=2142793854]
+transform = Transform3D(-0.97704554, 0.032958027, 0.21046557, 0, 0.98795986, -0.15471041, -0.21303046, -0.15115911, -0.9652819, 12.218994, -0.6537714, 1.4141855)
+fov = 42.0
+
 [node name="Markers" type="Node3D" parent="." unique_id=1167102897]
+
+[editable path="Industrial_Hall_05_Lighting_Detail_Nobake"]

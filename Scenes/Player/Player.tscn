@@ -1,0 +1,24 @@
+[gd_scene format=3 uid="uid://b6ftdp355kjwd"]
+
+[ext_resource type="Script" uid="uid://b4xdmg552c75x" path="res://Scripts/Player/Player.gd" id="1_ft8w5"]
+[ext_resource type="PackedScene" uid="uid://dpo2aydo3ertk" path="res://Assets/Characters/InsideBoy/inside_boy_manual_rig_animated.glb" id="1_s0eop"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_ft8w5"]
+radius = 0.25
+height = 1.65
+
+[node name="Player" type="CharacterBody3D" unique_id=641735444]
+floor_snap_length = 0.15
+safe_margin = 0.02
+script = ExtResource("1_ft8w5")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=168428573]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.825, 0)
+shape = SubResource("CapsuleShape3D_ft8w5")
+
+[node name="VisualRoot" type="Node3D" parent="." unique_id=237990114]
+
+[node name="InsideBoyModel" parent="VisualRoot" unique_id=849435353 instance=ExtResource("1_s0eop")]
+transform = Transform3D(1.42, 0, 0, 0, 1.42, 0, 0, 0, 1.42, 0, 0, 0)
+
+[node name="InteractionArea" type="Area3D" parent="." unique_id=1217773563]
