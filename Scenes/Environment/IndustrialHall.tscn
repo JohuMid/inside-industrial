@@ -1,29 +1,75 @@
-[gd_scene format=3 uid="uid://cg1qwrm4k11u8"]
+[gd_scene format=4 uid="uid://cg1qwrm4k11u8"]
 
 [ext_resource type="PackedScene" uid="uid://bxdrhm3ibplud" path="res://Assets/Environment/IndustrialHall/Industrial_Hall_05_Lighting_Detail_Nobake.glb" id="1_g4tff"]
 [ext_resource type="PackedScene" uid="uid://b6ftdp355kjwd" path="res://Scenes/Player/Player.tscn" id="2_k3r8t"]
 [ext_resource type="Script" uid="uid://cfvkh6efrqlrh" path="res://Scripts/Camera/CameraFollow.gd" id="3_ylqvr"]
 
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ylqvr"]
+resource_name = "M_Glass_Industrial"
+transparency = 4
+cull_mode = 2
+albedo_color = Color(0.9546871, 0.97769153, 1, 0.25)
+emission_enabled = true
+emission = Color(0.48235294, 0.5568628, 0.58431375, 1)
+emission_energy_multiplier = 0.15
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_n40je"]
+_surfaces = [{
+"aabb": AABB(-1, -5.41065e-08, -1, 3.9305463, 1e-05, 2),
+"format": 34896613377,
+"index_count": 24,
+"index_data": PackedByteArray("AAABAAIAAAADAAEABAAFAAYABAAHAAUACAAJAAoACAALAAkADAANAA4ADAAPAA0A"),
+"name": "M_Glass_Industrial",
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 16,
+"vertex_data": PackedByteArray("AABiAf//AABCgmIBAAAAAEKCYgH//wAAAABiAQAAAAB0gmIBWUEAAP//YgHeAAAA//9iAVlBAAB0gmIB3gAAAIbiAABLQwAAHv/FAnD7AACG4iICcPsAAB7/ogBLQwAAuoK5AAREAABSnwsCTn8AALqCaQFOfwAAUp9cAQREAAA=")
+}]
+blend_shape_mode = 0
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_larm5"]
+resource_name = "Industrial_Hall_05_Lighting_Detail_Nobake_平面"
+_surfaces = [{
+"aabb": AABB(-1, -5.41065e-08, -1, 3.9305463, 1e-05, 2),
+"attribute_data": PackedByteArray("AAD/////AAD/////AAAAAAAA/////wAA/////wAAAAAAAP////8AAP////8AAAAAAAD/////AAD/////AAAAAA=="),
+"format": 34896613399,
+"index_count": 24,
+"index_data": PackedByteArray("AAABAAIAAAADAAEABAAFAAYABAAHAAUACAAJAAoACAALAAkADAANAA4ADAAPAA0A"),
+"material": SubResource("StandardMaterial3D_ylqvr"),
+"name": "M_Glass_Industrial",
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 16,
+"vertex_data": PackedByteArray("AABiAf///79CgmIBAAD/v0KCYgH///+/AABiAQAA/790gmIBWUH/v///YgHeAP+///9iAVlB/790gmIB3gD/v4biAABLQ1TVHv/FAnD7VNWG4iICcPtU1R7/ogBLQ1TVuoK5AAREVNVSnwsCTn9U1bqCaQFOf1TVUp9cAQREVNX///9/////f////3////9/////f////3////9/////f6qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq")
+}]
+blend_shape_mode = 0
+shadow_mesh = SubResource("ArrayMesh_n40je")
+
 [sub_resource type="Environment" id="Environment_bjqgx"]
 background_mode = 1
-background_color = Color(0.0627451, 0.09019608, 0.11764706, 1)
+background_color = Color(0.5176471, 0.5803922, 0.64705884, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.50980395, 0.58431375, 0.6431373, 1)
-ambient_light_energy = 0.9
+ambient_light_energy = 0.65
+tonemap_mode = 2
 volumetric_fog_enabled = true
-volumetric_fog_density = 0.014
-volumetric_fog_albedo = Color(0.5294118, 0.6, 0.654902, 1)
-volumetric_fog_anisotropy = 0.25
-volumetric_fog_length = 30.0
+volumetric_fog_density = 0.015
+volumetric_fog_albedo = Color(0.5294118, 0.5882353, 0.64705884, 1)
+volumetric_fog_gi_inject = 0.0
+volumetric_fog_anisotropy = 0.4
+volumetric_fog_length = 25.0
+volumetric_fog_ambient_inject = 0.15
+adjustment_saturation = 0.85
 
 [node name="IndustrialHall" type="Node3D" unique_id=27058355]
 
 [node name="Industrial_Hall_05_Lighting_Detail_Nobake" parent="." unique_id=236177833 instance=ExtResource("1_g4tff")]
 
-[node name="Window_Glass" parent="Industrial_Hall_05_Lighting_Detail_Nobake" index="88" unique_id=730714781]
+[node name="Window_Glass" parent="Industrial_Hall_05_Lighting_Detail_Nobake" index="88" unique_id=546731437]
 cast_shadow = 0
+mesh = SubResource("ArrayMesh_larm5")
 
-[node name="Window_Glass_Left" parent="Industrial_Hall_05_Lighting_Detail_Nobake" index="89" unique_id=787522011]
+[node name="Window_Glass_Left" parent="Industrial_Hall_05_Lighting_Detail_Nobake" index="89" unique_id=1997023550]
 cast_shadow = 0
 
 [node name="Lighting" type="Node3D" parent="." unique_id=1901096709]
@@ -42,7 +88,7 @@ shadow_enabled = true
 
 [node name="WindowLight_Left" type="SpotLight3D" parent="Lighting/WindowLights" unique_id=2128161055]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 10.5, 8)
-light_color = Color(0.77254903, 0.84705883, 0.9098039, 1)
+light_color = Color(0.73333335, 0.8235294, 0.8980392, 1)
 light_energy = 5.0
 light_volumetric_fog_energy = 1.5
 shadow_enabled = true
@@ -51,7 +97,7 @@ spot_angle = 35.0
 
 [node name="WindowLight_Right" type="SpotLight3D" parent="Lighting/WindowLights" unique_id=1820739402]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 10.5, 8)
-light_color = Color(0.7490196, 0.8352941, 0.9098039, 1)
+light_color = Color(0.73333335, 0.8235294, 0.8980392, 1)
 light_energy = 4.5
 shadow_enabled = true
 spot_range = 16.0
@@ -98,6 +144,17 @@ light_color = Color(0.6156863, 0.6862745, 0.74509805, 1)
 light_energy = 2.0
 light_specular = 0.2
 omni_range = 20.0
+
+[node name="Factory_Soft_Daylight" type="DirectionalLight3D" parent="Lighting" unique_id=1756918623]
+light_color = Color(0.6862745, 0.7607843, 0.8352941, 1)
+light_energy = 0.35
+light_volumetric_fog_energy = 0.5
+shadow_enabled = true
+
+[node name="Machine_Fill" type="OmniLight3D" parent="Lighting" unique_id=1428334440]
+light_color = Color(0.5294118, 0.6, 0.6627451, 1)
+light_energy = 0.7
+omni_range = 9.0
 
 [node name="Gameplay" type="Node3D" parent="." unique_id=1061525836]
 
