@@ -1,49 +1,8 @@
-[gd_scene format=4 uid="uid://cg1qwrm4k11u8"]
+[gd_scene format=3 uid="uid://cg1qwrm4k11u8"]
 
-[ext_resource type="PackedScene" uid="uid://bxdrhm3ibplud" path="res://Assets/Environment/IndustrialHall/Industrial_Hall_05_Lighting_Detail_Nobake.glb" id="1_g4tff"]
+[ext_resource type="PackedScene" uid="uid://dc0mbybqgfm81" path="res://Assets/Environment/IndustrialHall/Industrial_Hall_06_Baked_Material.glb" id="1_ylqvr"]
 [ext_resource type="PackedScene" uid="uid://b6ftdp355kjwd" path="res://Scenes/Player/Player.tscn" id="2_k3r8t"]
 [ext_resource type="Script" uid="uid://cfvkh6efrqlrh" path="res://Scripts/Camera/CameraFollow.gd" id="3_ylqvr"]
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ylqvr"]
-resource_name = "M_Glass_Industrial"
-transparency = 4
-cull_mode = 2
-albedo_color = Color(0.9546871, 0.97769153, 1, 0.25)
-emission_enabled = true
-emission = Color(0.48235294, 0.5568628, 0.58431375, 1)
-emission_energy_multiplier = 0.15
-
-[sub_resource type="ArrayMesh" id="ArrayMesh_n40je"]
-_surfaces = [{
-"aabb": AABB(-1, -5.41065e-08, -1, 3.9305463, 1e-05, 2),
-"format": 34896613377,
-"index_count": 24,
-"index_data": PackedByteArray("AAABAAIAAAADAAEABAAFAAYABAAHAAUACAAJAAoACAALAAkADAANAA4ADAAPAA0A"),
-"name": "M_Glass_Industrial",
-"primitive": 3,
-"uv_scale": Vector4(0, 0, 0, 0),
-"vertex_count": 16,
-"vertex_data": PackedByteArray("AABiAf//AABCgmIBAAAAAEKCYgH//wAAAABiAQAAAAB0gmIBWUEAAP//YgHeAAAA//9iAVlBAAB0gmIB3gAAAIbiAABLQwAAHv/FAnD7AACG4iICcPsAAB7/ogBLQwAAuoK5AAREAABSnwsCTn8AALqCaQFOfwAAUp9cAQREAAA=")
-}]
-blend_shape_mode = 0
-
-[sub_resource type="ArrayMesh" id="ArrayMesh_larm5"]
-resource_name = "Industrial_Hall_05_Lighting_Detail_Nobake_平面"
-_surfaces = [{
-"aabb": AABB(-1, -5.41065e-08, -1, 3.9305463, 1e-05, 2),
-"attribute_data": PackedByteArray("AAD/////AAD/////AAAAAAAA/////wAA/////wAAAAAAAP////8AAP////8AAAAAAAD/////AAD/////AAAAAA=="),
-"format": 34896613399,
-"index_count": 24,
-"index_data": PackedByteArray("AAABAAIAAAADAAEABAAFAAYABAAHAAUACAAJAAoACAALAAkADAANAA4ADAAPAA0A"),
-"material": SubResource("StandardMaterial3D_ylqvr"),
-"name": "M_Glass_Industrial",
-"primitive": 3,
-"uv_scale": Vector4(0, 0, 0, 0),
-"vertex_count": 16,
-"vertex_data": PackedByteArray("AABiAf///79CgmIBAAD/v0KCYgH///+/AABiAQAA/790gmIBWUH/v///YgHeAP+///9iAVlB/790gmIB3gD/v4biAABLQ1TVHv/FAnD7VNWG4iICcPtU1R7/ogBLQ1TVuoK5AAREVNVSnwsCTn9U1bqCaQFOf1TVUp9cAQREVNX///9/////f////3////9/////f////3////9/////f6qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq")
-}]
-blend_shape_mode = 0
-shadow_mesh = SubResource("ArrayMesh_n40je")
 
 [sub_resource type="Environment" id="Environment_bjqgx"]
 background_mode = 1
@@ -63,14 +22,7 @@ adjustment_saturation = 0.85
 
 [node name="IndustrialHall" type="Node3D" unique_id=27058355]
 
-[node name="Industrial_Hall_05_Lighting_Detail_Nobake" parent="." unique_id=236177833 instance=ExtResource("1_g4tff")]
-
-[node name="Window_Glass" parent="Industrial_Hall_05_Lighting_Detail_Nobake" index="88" unique_id=546731437]
-cast_shadow = 0
-mesh = SubResource("ArrayMesh_larm5")
-
-[node name="Window_Glass_Left" parent="Industrial_Hall_05_Lighting_Detail_Nobake" index="89" unique_id=1997023550]
-cast_shadow = 0
+[node name="Industrial_Hall_06_Baked_Material" parent="." unique_id=1573420505 instance=ExtResource("1_ylqvr")]
 
 [node name="Lighting" type="Node3D" parent="." unique_id=1901096709]
 
@@ -170,5 +122,3 @@ transform = Transform3D(-0.97704554, 0.032958027, 0.21046557, 0, 0.98795986, -0.
 fov = 42.0
 
 [node name="Markers" type="Node3D" parent="." unique_id=1167102897]
-
-[editable path="Industrial_Hall_05_Lighting_Detail_Nobake"]
