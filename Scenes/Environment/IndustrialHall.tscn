@@ -2,6 +2,7 @@
 
 [ext_resource type="PackedScene" uid="uid://dc0mbybqgfm81" path="res://Assets/Environment/IndustrialHall/Industrial_Hall_06_Baked_Material.glb" id="1_ylqvr"]
 [ext_resource type="PackedScene" uid="uid://b6ftdp355kjwd" path="res://Scenes/Player/Player.tscn" id="2_k3r8t"]
+[ext_resource type="Material" uid="uid://cljdriy6a7n4c" path="res://Assets/Environment/IndustrialHall/Material/M_Tank_Painted.gdshader.tres" id="2_larm5"]
 [ext_resource type="Script" uid="uid://cfvkh6efrqlrh" path="res://Scripts/Camera/CameraFollow.gd" id="3_ylqvr"]
 
 [sub_resource type="Environment" id="Environment_bjqgx"]
@@ -11,7 +12,6 @@ ambient_light_source = 2
 ambient_light_color = Color(0.50980395, 0.58431375, 0.6431373, 1)
 ambient_light_energy = 0.65
 tonemap_mode = 2
-volumetric_fog_enabled = true
 volumetric_fog_density = 0.015
 volumetric_fog_albedo = Color(0.5294118, 0.5882353, 0.64705884, 1)
 volumetric_fog_gi_inject = 0.0
@@ -22,7 +22,14 @@ adjustment_saturation = 0.85
 
 [node name="IndustrialHall" type="Node3D" unique_id=27058355]
 
-[node name="Industrial_Hall_06_Baked_Material" parent="." unique_id=1573420505 instance=ExtResource("1_ylqvr")]
+[node name="Industrial_Hall_06_Baked_Material" parent="." unique_id=1566148922 instance=ExtResource("1_ylqvr")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.058059692, 0, 0.0053710938)
+
+[node name="Air_Tank" parent="Industrial_Hall_06_Baked_Material" index="1" unique_id=536282339]
+surface_material_override/0 = ExtResource("2_larm5")
+
+[node name="Tank_Body" parent="Industrial_Hall_06_Baked_Material" index="44" unique_id=1616836496]
+surface_material_override/0 = ExtResource("2_larm5")
 
 [node name="Lighting" type="Node3D" parent="." unique_id=1901096709]
 
@@ -122,3 +129,5 @@ transform = Transform3D(-0.97704554, 0.032958027, 0.21046557, 0, 0.98795986, -0.
 fov = 42.0
 
 [node name="Markers" type="Node3D" parent="." unique_id=1167102897]
+
+[editable path="Industrial_Hall_06_Baked_Material"]
