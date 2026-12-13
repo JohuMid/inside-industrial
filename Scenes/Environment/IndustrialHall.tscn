@@ -1,125 +1,172 @@
 [gd_scene format=3 uid="uid://cg1qwrm4k11u8"]
 
 [ext_resource type="PackedScene" uid="uid://rl3o2hrixwwj" path="res://Assets/Environment/IndustrialHall/Industrial_Hall_06_Baked_Material.glb" id="1_ylqvr"]
+[ext_resource type="Material" uid="uid://dvulxhbddcat0" path="res://Assets/Environment/IndustrialHall/Material/M_Concrete_Floor.tres" id="2_5jcbk"]
 [ext_resource type="PackedScene" uid="uid://b6ftdp355kjwd" path="res://Scenes/Player/Player.tscn" id="2_k3r8t"]
-[ext_resource type="Shader" uid="uid://itfmvcf6whyl" path="res://Assets/Environment/IndustrialHall/Shader/test.gdshader" id="3_gvhkm"]
+[ext_resource type="Material" uid="uid://cljdriy6a7n4c" path="res://Assets/Environment/IndustrialHall/Material/M_Tank_Painted.tres" id="2_k6gwb"]
 [ext_resource type="Material" uid="uid://cauaaiouoe7gm" path="res://Assets/Environment/IndustrialHall/Material/M_Steel_Old.tres" id="3_k6gwb"]
 [ext_resource type="Script" uid="uid://cfvkh6efrqlrh" path="res://Scripts/Camera/CameraFollow.gd" id="3_ylqvr"]
+[ext_resource type="Material" uid="uid://ch00sejg8d2fa" path="res://Assets/Environment/IndustrialHall/Material/M_Concrete_Wall.tres" id="4_k6gwb"]
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_5jcbk"]
-render_priority = 0
-shader = ExtResource("3_gvhkm")
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bulb"]
+resource_name = "M_LampBulb_Emissive"
+emission_enabled = true
+emission = Color(1, 0.9, 0.72, 1)
+emission_energy_multiplier = 1.8
+albedo_color = Color(0.9, 0.85, 0.75, 1)
 
 [sub_resource type="Environment" id="Environment_bjqgx"]
 background_mode = 1
-background_color = Color(0.5176471, 0.5803922, 0.64705884, 1)
+background_color = Color(0.16, 0.18, 0.21, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.50980395, 0.58431375, 0.6431373, 1)
-ambient_light_energy = 0.65
-tonemap_mode = 2
-volumetric_fog_density = 0.015
-volumetric_fog_albedo = Color(0.5294118, 0.5882353, 0.64705884, 1)
-volumetric_fog_gi_inject = 0.0
-volumetric_fog_anisotropy = 0.4
+ambient_light_color = Color(0.42, 0.46, 0.52, 1)
+ambient_light_energy = 0.25
+tonemap_mode = 4
+glow_enabled = true
+glow_levels/2 = 0.6
+glow_levels/3 = 0.9
+glow_levels/4 = 0.6
+glow_levels/5 = 0.3
+glow_intensity = 0.45
+glow_bloom = 0.35
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.025
+volumetric_fog_albedo = Color(0.55, 0.58, 0.63, 1)
+volumetric_fog_gi_inject = 0.6
+volumetric_fog_anisotropy = 0.7
 volumetric_fog_length = 25.0
-volumetric_fog_ambient_inject = 0.15
-adjustment_saturation = 0.85
+volumetric_fog_detail_spread = 1.5
+volumetric_fog_ambient_inject = 0.04
+adjustment_saturation = 0.9
+
+[sub_resource type="CameraAttributesPractical" id="CameraAttributesPractical_exp"]
+exposure_multiplier = 1.05
 
 [node name="IndustrialHall" type="Node3D" unique_id=27058355]
 
-[node name="Industrial_Hall_06_Baked_Material" parent="." unique_id=1814960159 instance=ExtResource("1_ylqvr")]
+[node name="Industrial_Hall_06_Baked_Material" parent="." unique_id=1965768176 instance=ExtResource("1_ylqvr")]
 
-[node name="Gearbox_Main" parent="Industrial_Hall_06_Baked_Material" index="22" unique_id=928612587]
-instance_shader_parameters/bbox_max = Vector3(1, 5.6563673, 12.000002)
-instance_shader_parameters/bbox_min = Vector3(-21.028095, -4.029809, -6.8171787)
+[node name="Air_Tank" parent="Industrial_Hall_06_Baked_Material" index="1" unique_id=1923511040]
+surface_material_override/0 = ExtResource("2_k6gwb")
+
+[node name="Area_Lamp_01" parent="Industrial_Hall_06_Baked_Material" index="2" unique_id=442896209]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -2, 7.65, 1)
+light_intensity_lumens = 2500.0
+shadow_enabled = true
+shadow_normal_bias = 0.5
+shadow_blur = 3.0
+light_temperature = 4800.0
+light_color = Color(1, 0.96, 0.9, 1)
+light_volumetric_fog_energy = 0.5
+spot_angle = 30.0
+
+[node name="Area_Skylight_01" parent="Industrial_Hall_06_Baked_Material" index="3" unique_id=1779949794]
+light_intensity_lumens = 1000.0
+light_temperature = 6500.0
+light_volumetric_fog_energy = 0.5
+shadow_enabled = true
+shadow_normal_bias = 0.5
+shadow_blur = 3.0
+
+[node name="Area_Skylight_01_001" parent="Industrial_Hall_06_Baked_Material" index="4" unique_id=1835352062]
+light_intensity_lumens = 1000.0
+light_temperature = 6500.0
+light_volumetric_fog_energy = 0.5
+shadow_enabled = true
+shadow_normal_bias = 0.5
+shadow_blur = 3.0
+
+[node name="Area_Window_01" parent="Industrial_Hall_06_Baked_Material" index="5" unique_id=577813241]
+light_intensity_lumens = 1200.0
+light_temperature = 6500.0
+light_volumetric_fog_energy = 0.5
+shadow_enabled = true
+shadow_normal_bias = 0.5
+shadow_blur = 3.0
+
+[node name="Area_Window_02" parent="Industrial_Hall_06_Baked_Material" index="6" unique_id=1360214898]
+light_intensity_lumens = 1200.0
+light_temperature = 6500.0
+light_volumetric_fog_energy = 0.5
+shadow_enabled = true
+shadow_normal_bias = 0.5
+shadow_blur = 3.0
+
+[node name="球体_001" parent="Industrial_Hall_06_Baked_Material" index="58"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 7.76, 1)
+cast_shadow = 0
+material_override = SubResource("StandardMaterial3D_bulb")
+
+[node name="锥体" parent="Industrial_Hall_06_Baked_Material" index="61"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 7.95, 1)
+cast_shadow = 0
+
+[node name="Lamp_Cable_01" parent="Industrial_Hall_06_Baked_Material" index="31"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 11.24271, 1)
+
+[node name="ControlBox_Label_Plate" parent="Industrial_Hall_06_Baked_Material" index="15" unique_id=156553110]
 surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Wall_Back" parent="Industrial_Hall_06_Baked_Material" index="48" unique_id=211436674]
-surface_material_override/0 = SubResource("ShaderMaterial_5jcbk")
+[node name="Floor_Main" parent="Industrial_Hall_06_Baked_Material" index="21" unique_id=245698090]
+surface_material_override/0 = ExtResource("2_5jcbk")
+
+[node name="Gearbox_Base" parent="Industrial_Hall_06_Baked_Material" index="25" unique_id=2146097891]
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Gearbox_Main" parent="Industrial_Hall_06_Baked_Material" index="27" unique_id=444546962]
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Lever_Hinge" parent="Industrial_Hall_06_Baked_Material" index="32" unique_id=1444939963]
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Pipe_Flange_01" parent="Industrial_Hall_06_Baked_Material" index="37" unique_id=1630443505]
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Pipe_Flange_02" parent="Industrial_Hall_06_Baked_Material" index="38" unique_id=1447249563]
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Pipe_Flange_03" parent="Industrial_Hall_06_Baked_Material" index="39" unique_id=738718868]
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Roof_Broken_01" parent="Industrial_Hall_06_Baked_Material" index="46" unique_id=637677688]
+instance_shader_parameters/bbox_max = Vector3(49.117958, 1.3967514, 6.0640306)
+instance_shader_parameters/bbox_min = Vector3(-8.34048, -0.15, -8.624184)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Tank_Body" parent="Industrial_Hall_06_Baked_Material" index="49" unique_id=1543199352]
+surface_material_override/0 = ExtResource("2_k6gwb")
+
+[node name="Tank_Ring_Lower" parent="Industrial_Hall_06_Baked_Material" index="50" unique_id=766379788]
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Tank_Ring_Upper" parent="Industrial_Hall_06_Baked_Material" index="51" unique_id=70119747]
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Wall_Back" parent="Industrial_Hall_06_Baked_Material" index="53" unique_id=1248959292]
+instance_shader_parameters/bbox_max = Vector3(27.5, 14.85, 7.0000005)
+instance_shader_parameters/bbox_min = Vector3(-27.5, -0.1500001, -6.9999995)
+surface_material_override/0 = ExtResource("4_k6gwb")
+
+[node name="Window_Frame" parent="Industrial_Hall_06_Baked_Material" index="54" unique_id=966299853]
+surface_material_override/0 = ExtResource("4_k6gwb")
+
+[node name="Window_Frame_001" parent="Industrial_Hall_06_Baked_Material" index="55" unique_id=777647819]
+surface_material_override/0 = ExtResource("4_k6gwb")
+
+[node name="面光" parent="Industrial_Hall_06_Baked_Material" index="62" unique_id=406285951]
+transform = Transform3D(-0.980581, 0, 0.196116, 0.121045, 0.786796, 0.605228, -0.154303, 0.617213, -0.771517, 8, 6, -3)
+light_intensity_lumens = 2000.0
+light_temperature = 6500.0
+light_volumetric_fog_energy = 0.3
+shadow_enabled = true
+shadow_normal_bias = 0.5
+shadow_blur = 3.0
 
 [node name="Lighting" type="Node3D" parent="." unique_id=1901096709]
+visible = false
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="Lighting" unique_id=1541576498]
 environment = SubResource("Environment_bjqgx")
-
-[node name="Light_Cool_Main" type="DirectionalLight3D" parent="Lighting" unique_id=46170506]
-transform = Transform3D(0.96592575, 0.1484525, -0.21201216, 0, 0.81915206, 0.57357645, 0.258819, -0.5540323, 0.7912401, -3.8895717, 17.637627, 0.82873154)
-light_color = Color(0.7607843, 0.827451, 0.8862745, 1)
-light_energy = 1.2
-light_angular_distance = 2.0
-shadow_enabled = true
-
-[node name="WindowLights" type="Node3D" parent="Lighting" unique_id=947351658]
-
-[node name="WindowLight_Left" type="SpotLight3D" parent="Lighting/WindowLights" unique_id=2128161055]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 10.5, 8)
-light_color = Color(0.73333335, 0.8235294, 0.8980392, 1)
-light_energy = 5.0
-light_volumetric_fog_energy = 1.5
-shadow_enabled = true
-spot_range = 22.0
-spot_angle = 35.0
-
-[node name="WindowLight_Right" type="SpotLight3D" parent="Lighting/WindowLights" unique_id=1820739402]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 10.5, 8)
-light_color = Color(0.73333335, 0.8235294, 0.8980392, 1)
-light_energy = 4.5
-shadow_enabled = true
-spot_range = 16.0
-spot_angle = 30.0
-
-[node name="RoofLights" type="Node3D" parent="Lighting" unique_id=1651586669]
-
-[node name="RoofLight_01" type="SpotLight3D" parent="Lighting/RoofLights" unique_id=499181455]
-transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, -8, 14, -0.5)
-light_color = Color(0.8156863, 0.87058824, 0.91764706, 1)
-light_energy = 4.5
-light_volumetric_fog_energy = 2.0
-shadow_enabled = true
-spot_range = 16.0
-spot_angle = 27.0
-
-[node name="RoofLight_02" type="SpotLight3D" parent="Lighting/RoofLights" unique_id=2111305108]
-transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 12, 13.8, -0.5)
-light_color = Color(0.7490196, 0.81960785, 0.8784314, 1)
-light_energy = 3.5
-light_volumetric_fog_energy = 1.5
-spot_range = 14.0
-spot_angle = 25.0
-
-[node name="PracticalLights" type="Node3D" parent="Lighting" unique_id=498998369]
-
-[node name="HangingLamp_01" type="OmniLight3D" parent="Lighting/PracticalLights" unique_id=1632356306]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 7.4975953, 1)
-light_color = Color(1, 0.827451, 0.627451, 1)
-light_volumetric_fog_energy = 0.8
-shadow_enabled = true
-omni_range = 8.0
-
-[node name="HangingLamp_02" type="OmniLight3D" parent="Lighting/PracticalLights" unique_id=1187154679]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 7.5, 0)
-light_color = Color(0.90588236, 0.81960785, 0.70980394, 1)
-light_energy = 0.8
-light_volumetric_fog_energy = 0.5
-omni_range = 6.0
-
-[node name="CameraFill" type="OmniLight3D" parent="Lighting" unique_id=755297952]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, -5)
-light_color = Color(0.6156863, 0.6862745, 0.74509805, 1)
-light_energy = 2.0
-light_specular = 0.2
-omni_range = 20.0
-
-[node name="Factory_Soft_Daylight" type="DirectionalLight3D" parent="Lighting" unique_id=1756918623]
-light_color = Color(0.6862745, 0.7607843, 0.8352941, 1)
-light_energy = 0.35
-light_volumetric_fog_energy = 0.5
-shadow_enabled = true
-
-[node name="Machine_Fill" type="OmniLight3D" parent="Lighting" unique_id=1428334440]
-light_color = Color(0.5294118, 0.6, 0.6627451, 1)
-light_energy = 0.7
-omni_range = 9.0
 
 [node name="Gameplay" type="Node3D" parent="." unique_id=1061525836]
 
@@ -131,7 +178,8 @@ script = ExtResource("3_ylqvr")
 target_path = NodePath("../Gameplay/Player")
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig" unique_id=2142793854]
-transform = Transform3D(-0.97704554, 0.032958027, 0.21046557, 0, 0.98795986, -0.15471041, -0.21303046, -0.15115911, -0.9652819, 12.218994, -0.6537714, 1.4141855)
+transform = Transform3D(-0.9770456, 0.032958027, 0.21046554, 0, 0.98795986, -0.15471041, -0.21303047, -0.15115911, -0.9652818, 12.218994, -0.6537714, 3.8164167)
+attributes = SubResource("CameraAttributesPractical_exp")
 fov = 42.0
 
 [node name="Markers" type="Node3D" parent="." unique_id=1167102897]

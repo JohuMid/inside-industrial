@@ -82,4 +82,4 @@ CLEARCOAT_ROUGHNESS = mat_{uid}.coat_roughness;
 	}
 
 func get_render_modes() -> Array[String]:
-	return ["depth_draw_always", "blend_mix", "depth_prepass_alpha"]
+	return ["cull_disabled", "depth_draw_always", "blend_mix", "depth_prepass_alpha"]

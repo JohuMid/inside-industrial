@@ -2,7 +2,7 @@
 
 [sub_resource type="Shader" id="Shader_1hrgb"]
 code = "shader_type spatial;
-render_mode depth_draw_always, blend_mix, depth_prepass_alpha;
+render_mode cull_disabled, depth_draw_always, blend_mix, depth_prepass_alpha;
 
 // DEFINES
 #define NEED_AABB

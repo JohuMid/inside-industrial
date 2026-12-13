@@ -62,3 +62,4 @@ interact={
 [rendering]
 
 rendering_device/driver.windows="d3d12"
+lights_and_shadows/use_physical_light_units=true
