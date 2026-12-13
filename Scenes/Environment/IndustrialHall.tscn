@@ -1,9 +1,14 @@
 [gd_scene format=3 uid="uid://cg1qwrm4k11u8"]
 
-[ext_resource type="PackedScene" uid="uid://dc0mbybqgfm81" path="res://Assets/Environment/IndustrialHall/Industrial_Hall_06_Baked_Material.glb" id="1_ylqvr"]
+[ext_resource type="PackedScene" uid="uid://rl3o2hrixwwj" path="res://Assets/Environment/IndustrialHall/Industrial_Hall_06_Baked_Material.glb" id="1_ylqvr"]
 [ext_resource type="PackedScene" uid="uid://b6ftdp355kjwd" path="res://Scenes/Player/Player.tscn" id="2_k3r8t"]
-[ext_resource type="Material" uid="uid://cljdriy6a7n4c" path="res://Assets/Environment/IndustrialHall/Material/M_Tank_Painted.gdshader.tres" id="2_larm5"]
+[ext_resource type="Shader" uid="uid://itfmvcf6whyl" path="res://Assets/Environment/IndustrialHall/Shader/test.gdshader" id="3_gvhkm"]
+[ext_resource type="Material" uid="uid://cauaaiouoe7gm" path="res://Assets/Environment/IndustrialHall/Material/M_Steel_Old.tres" id="3_k6gwb"]
 [ext_resource type="Script" uid="uid://cfvkh6efrqlrh" path="res://Scripts/Camera/CameraFollow.gd" id="3_ylqvr"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_5jcbk"]
+render_priority = 0
+shader = ExtResource("3_gvhkm")
 
 [sub_resource type="Environment" id="Environment_bjqgx"]
 background_mode = 1
@@ -22,14 +27,15 @@ adjustment_saturation = 0.85
 
 [node name="IndustrialHall" type="Node3D" unique_id=27058355]
 
-[node name="Industrial_Hall_06_Baked_Material" parent="." unique_id=1566148922 instance=ExtResource("1_ylqvr")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.058059692, 0, 0.0053710938)
+[node name="Industrial_Hall_06_Baked_Material" parent="." unique_id=1814960159 instance=ExtResource("1_ylqvr")]
 
-[node name="Air_Tank" parent="Industrial_Hall_06_Baked_Material" index="1" unique_id=536282339]
-surface_material_override/0 = ExtResource("2_larm5")
+[node name="Gearbox_Main" parent="Industrial_Hall_06_Baked_Material" index="22" unique_id=928612587]
+instance_shader_parameters/bbox_max = Vector3(1, 5.6563673, 12.000002)
+instance_shader_parameters/bbox_min = Vector3(-21.028095, -4.029809, -6.8171787)
+surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Tank_Body" parent="Industrial_Hall_06_Baked_Material" index="44" unique_id=1616836496]
-surface_material_override/0 = ExtResource("2_larm5")
+[node name="Wall_Back" parent="Industrial_Hall_06_Baked_Material" index="48" unique_id=211436674]
+surface_material_override/0 = SubResource("ShaderMaterial_5jcbk")
 
 [node name="Lighting" type="Node3D" parent="." unique_id=1901096709]
 

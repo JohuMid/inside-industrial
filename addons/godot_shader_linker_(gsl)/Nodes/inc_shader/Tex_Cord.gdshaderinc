@@ -20,11 +20,11 @@ vec3 normalize_to_aabb(vec3 vertex_pos) {
 #endif
 
 vec3 get_generated(vec3 vertex) {
-	#ifdef NEED_AABB
-		vec3 tex_coord = normalize_to_aabb((vertex) * ROT_X(-90.0));
-		return tex_coord;
-	#endif
-	return vec3(0.0);
+    	#ifdef NEED_AABB
+        vec3 tex_coord = normalize_to_aabb(vertex);
+        	return tex_coord;
+    	#endif
+    	return vec3(0.0);
 }
 
 
