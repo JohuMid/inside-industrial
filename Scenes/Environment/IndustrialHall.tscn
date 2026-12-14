@@ -8,16 +8,380 @@
 [ext_resource type="Script" uid="uid://cfvkh6efrqlrh" path="res://Scripts/Camera/CameraFollow.gd" id="3_ylqvr"]
 [ext_resource type="Material" uid="uid://ch00sejg8d2fa" path="res://Assets/Environment/IndustrialHall/Material/M_Concrete_Wall.tres" id="4_k6gwb"]
 
+[sub_resource type="Shader" id="Shader_bw7x0"]
+code = "shader_type spatial;
+render_mode cull_disabled, depth_draw_always, blend_mix, depth_prepass_alpha;
+
+// DEFINES
+#define NEED_AABB
+// GLOBAL
+instance uniform vec3 bbox_min : instance_index(0);
+instance uniform vec3 bbox_max : instance_index(1);
+varying vec3 sv_world_pos;
+varying vec3 sv_world_normal;
+struct EvalCtx {
+			vec2 uv;
+			vec3 generated;
+			vec3 object;
+			vec3 camera;
+			vec2 screen_uv;
+			vec3 world_pos;
+			vec3 world_normal;
+		};
+varying vec3 v_generated;
+// UNIFORMS
+uniform int u_6896e644_dimensions : hint_enum(\"1D\",\"2D\",\"3D\",\"4D\") = 2;
+uniform int u_6896e644_fractal_type : hint_enum(\"Multifractal\",\"Ridged Multifractal\",\"Hybrid Multifractal\",\"fBm\",\"Hetero Terrain\") = 3;
+uniform bool u_6896e644_normalize = true;
+uniform float u_6896e644_w = 0.0;
+uniform float u_6896e644_scale = 13;
+uniform float u_6896e644_detail : hint_range(0.0,15.0,0.1) = 5;
+uniform float u_6896e644_roughness : hint_range(0.0,1.0,0.01) = 0.69999998807907;
+uniform float u_6896e644_lacunarity = 2;
+uniform float u_6896e644_offset = 0.0;
+uniform float u_6896e644_gain = 0.5;
+uniform float u_6896e644_distortion = 0;
+uniform int u_0911ccd3_opt_mode : hint_enum(\"CONST\",\"LINEAR\") = 1;
+uniform sampler2D u_0911ccd3_colormap;
+uniform int u_2b0177e6_dimensions : hint_enum(\"1D\",\"2D\",\"3D\",\"4D\") = 2;
+uniform int u_2b0177e6_fractal_type : hint_enum(\"Multifractal\",\"Ridged Multifractal\",\"Hybrid Multifractal\",\"fBm\",\"Hetero Terrain\") = 3;
+uniform bool u_2b0177e6_normalize = true;
+uniform float u_2b0177e6_w = 0.0;
+uniform float u_2b0177e6_scale = 180;
+uniform float u_2b0177e6_detail : hint_range(0.0,15.0,0.1) = 2;
+uniform float u_2b0177e6_roughness : hint_range(0.0,1.0,0.01) = 0.69999998807907;
+uniform float u_2b0177e6_lacunarity = 2;
+uniform float u_2b0177e6_offset = 0.0;
+uniform float u_2b0177e6_gain = 0.5;
+uniform float u_2b0177e6_distortion = 0;
+uniform bool u_dffe4fe0_invert = false;
+uniform float u_dffe4fe0_strength : hint_range(0.0,1.0,0.01) = 0.07999999821186;
+uniform float u_dffe4fe0_distance : hint_range(0.0,1000.0,0.001) = 0.00800000037998;
+uniform float u_dffe4fe0_filter_width : hint_range(0.0,10.0,0.001) = 0.10000000149012;
+uniform vec3 u_dffe4fe0_normal = vec3(0.0, 0.0, 0.0);
+uniform float u_45b79a24_metallic : hint_range(0.0,1.0,0.01) = 0.55000001192093;
+uniform float u_45b79a24_roughness : hint_range(0.0,1.0,0.01) = 0.72000002861023;
+uniform float u_45b79a24_ior : hint_range(1.0,100.0,0.01) = 1.5;
+uniform float u_45b79a24_alpha : hint_range(0.0,1.0,0.01) = 1;
+uniform vec3 u_45b79a24_normal = vec3(0.0, 0.0, 0.0);
+uniform float u_45b79a24_diffuse_roughness = 0;
+uniform float u_45b79a24_subsurface_weight = 0;
+uniform vec3 u_45b79a24_subsurface_radius = vec3(1.0, 0.20000000298023, 0.10000000149012);
+uniform float u_45b79a24_subsurface_scale = 0.00499999988824;
+uniform float u_45b79a24_subsurface_ior = 1.4;
+uniform float u_45b79a24_subsurface_anisotropy = 0;
+uniform float u_45b79a24_specular_ior_level : hint_range(0.0,1.0,0.01) = 0.5;
+uniform vec4 u_45b79a24_specular_tint : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+uniform float u_45b79a24_anisotropic = 0;
+uniform float u_45b79a24_anisotropic_rotation = 0;
+uniform vec3 u_45b79a24_tangent = vec3(0.0, 0.0, 0.0);
+uniform float u_45b79a24_transmission_weight : hint_range(0.0,1.0,0.01) = 0;
+uniform float u_45b79a24_coat_weight : hint_range(0.0,1.0,0.01) = 0;
+uniform float u_45b79a24_coat_roughness : hint_range(0.0,1.0,0.01) = 0.02999999932945;
+uniform float u_45b79a24_coat_ior : hint_range(1.0,4.0,0.01) = 1.5;
+uniform vec4 u_45b79a24_coat_tint : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+uniform vec3 u_45b79a24_coat_normal = vec3(0.0, 0.0, 0.0);
+uniform float u_45b79a24_sheen_weight : hint_range(0.0,1.0,0.01) = 0;
+uniform float u_45b79a24_sheen_roughness : hint_range(0.0,1.0,0.01) = 0.5;
+uniform vec4 u_45b79a24_sheen_tint : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+uniform vec4 u_45b79a24_emission : source_color = vec4(0.0, 0.0, 0.0, 1.0);
+uniform float u_45b79a24_emission_strength : hint_range(0.0,100.0,0.01) = 0;
+uniform float u_45b79a24_thin_film_thickness = 0;
+uniform float u_45b79a24_thin_film_ior = 1.33000004291534;
+#define INCLUDE_WRAPPER
+
+// INCLUDES
+#include \"res://addons/godot_shader_linker_(gsl)/Nodes/inc_shader/formulas/physical.gdshaderinc\"
+#include \"res://addons/godot_shader_linker_(gsl)/Nodes/inc_shader/formulas/math.gdshaderinc\"
+#include \"res://addons/godot_shader_linker_(gsl)/Nodes/inc_shader/formulas/struct_Material.gdshaderinc\"
+#include \"res://addons/godot_shader_linker_(gsl)/Nodes/inc_shader/BSDF_principled.gdshaderinc\"
+#include \"res://addons/godot_shader_linker_(gsl)/Nodes/inc_shader/Material_Output.gdshaderinc\"
+#include \"res://addons/godot_shader_linker_(gsl)/Nodes/inc_shader/formulas/coords.gdshaderinc\"
+#include \"res://addons/godot_shader_linker_(gsl)/Nodes/inc_shader/Tex_Cord.gdshaderinc\"
+#include \"res://addons/godot_shader_linker_(gsl)/Nodes/inc_shader/formulas/struct_noise_params.gdshaderinc\"
+#include \"res://addons/godot_shader_linker_(gsl)/Nodes/inc_shader/blender_hash.gdshaderinc\"
+#include \"res://addons/godot_shader_linker_(gsl)/Nodes/inc_shader/noise_base.gdshaderinc\"
+#include \"res://addons/godot_shader_linker_(gsl)/Nodes/inc_shader/fractal_noise.gdshaderinc\"
+#include \"res://addons/godot_shader_linker_(gsl)/Nodes/inc_shader/noise_texture.gdshaderinc\"
+#include \"res://addons/godot_shader_linker_(gsl)/Nodes/inc_shader/color_ramp.gdshaderinc\"
+#include \"res://addons/godot_shader_linker_(gsl)/Nodes/inc_shader/Bump.gdshaderinc\"
+
+// FUNCTIONS
+
+// Noise Texture: 6896e644 (GEN)
+void noise_texture_6896e644(vec3 coord, NoiseParams params, out float value, out vec4 color) {
+
+        vec3 p = coord * params.scale;
+        if (params.distortion != 0.0) {
+            p += vec3(
+                snoise(p + _rand_vec3_offset(0.0)),
+                snoise(p + _rand_vec3_offset(1.0)),
+                snoise(p + _rand_vec3_offset(2.0))
+            ) * params.distortion;
+        }
+
+        value = noise_fbm_np(p, params);
+
+        vec3 p1 = p + _rand_vec3_offset(3.0);
+        vec3 p2b = p + _rand_vec3_offset(4.0);
+        vec3 c = vec3(
+            noise_fbm_np(p1, params),
+            noise_fbm_np(p2b, params),
+            0.0);
+        color = vec4(value, c.r, c.g, 1.0);
+        
+}
+
+// Color Ramp: 0911ccd3 (GEN)
+	vec4 color_ramp_0911ccd3(float fac) {
+		vec4 outcol; float outa;
+	valtorgb_lut(fac, u_0911ccd3_colormap, outcol, outa);
+		return outcol;
+	}
+	float alpha_ramp_0911ccd3(float fac) {
+		vec4 outcol; float outa;
+	valtorgb_lut(fac, u_0911ccd3_colormap, outcol, outa);
+		return outa;
+	}
+
+// Noise Texture: 2b0177e6 (GEN)
+void noise_texture_2b0177e6(vec3 coord, NoiseParams params, out float value, out vec4 color) {
+
+        vec3 p = coord * params.scale;
+        if (params.distortion != 0.0) {
+            p += vec3(
+                snoise(p + _rand_vec3_offset(0.0)),
+                snoise(p + _rand_vec3_offset(1.0)),
+                snoise(p + _rand_vec3_offset(2.0))
+            ) * params.distortion;
+        }
+
+        value = noise_fbm_np(p, params);
+
+        vec3 p1 = p + _rand_vec3_offset(3.0);
+        vec3 p2b = p + _rand_vec3_offset(4.0);
+        vec3 c = vec3(
+            noise_fbm_np(p1, params),
+            noise_fbm_np(p2b, params),
+            0.0);
+        color = vec4(value, c.r, c.g, 1.0);
+        
+}
+
+float eval_height_dffe4fe0(EvalCtx ctx, TransformCtx svCtx) {
+	    // Noise Texture: 2b0177e6 (FRAG)
+    NoiseParams params_2b0177e6;
+    params_2b0177e6.scale = u_2b0177e6_scale;
+        params_2b0177e6.detail = u_2b0177e6_detail;
+        params_2b0177e6.roughness = u_2b0177e6_roughness;
+        params_2b0177e6.lacunarity = u_2b0177e6_lacunarity;
+        params_2b0177e6.distortion = u_2b0177e6_distortion;
+        params_2b0177e6.normalize = u_2b0177e6_normalize;
+    float value_2b0177e6;
+    vec4 color_2b0177e6;
+    noise_texture_2b0177e6(ctx.generated, params_2b0177e6, value_2b0177e6, color_2b0177e6);
+    vec4 output_2b0177e6_color = color_2b0177e6;
+    float output_2b0177e6_value = value_2b0177e6;
+
+		return (output_2b0177e6_value);
+	}
+
+void vertex() {
+	// SHARED VARYINGS (VERTEX)
+	TransformCtx svCtx = make_ctx(MODEL_MATRIX, MODEL_NORMAL_MATRIX, VIEW_MATRIX, INV_VIEW_MATRIX, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
+	sv_world_pos = obj_to_world_pos_ctx(VERTEX, svCtx);
+	sv_world_normal = obj_to_world_normal_ctx(NORMAL, svCtx);
+	// Texture Coordinate
+	v_generated = get_generated(VERTEX);
+}
+
+void fragment() {
+	// SHARED VARYINGS (FRAGMENT)
+	TransformCtx svCtx = make_ctx(MODEL_MATRIX, MODEL_NORMAL_MATRIX, VIEW_MATRIX, INV_VIEW_MATRIX, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
+	// Noise Texture: 6896e644 (FRAG)
+	NoiseParams params_6896e644;
+	params_6896e644.scale = u_6896e644_scale;
+	    params_6896e644.detail = u_6896e644_detail;
+	    params_6896e644.roughness = u_6896e644_roughness;
+	    params_6896e644.lacunarity = u_6896e644_lacunarity;
+	    params_6896e644.distortion = u_6896e644_distortion;
+	    params_6896e644.normalize = u_6896e644_normalize;
+	float value_6896e644;
+	vec4 color_6896e644;
+	noise_texture_6896e644(v_generated, params_6896e644, value_6896e644, color_6896e644);
+	vec4 output_6896e644_color = color_6896e644;
+	float output_6896e644_value = value_6896e644;
+	// Color Ramp: 0911ccd3 (FRAG)
+		vec4 output_0911ccd3_color = color_ramp_0911ccd3(output_6896e644_value);
+		float output_0911ccd3_alpha = alpha_ramp_0911ccd3(output_6896e644_value);
+	// Noise Texture: 2b0177e6 (FRAG)
+	NoiseParams params_2b0177e6;
+	params_2b0177e6.scale = u_2b0177e6_scale;
+	    params_2b0177e6.detail = u_2b0177e6_detail;
+	    params_2b0177e6.roughness = u_2b0177e6_roughness;
+	    params_2b0177e6.lacunarity = u_2b0177e6_lacunarity;
+	    params_2b0177e6.distortion = u_2b0177e6_distortion;
+	    params_2b0177e6.normalize = u_2b0177e6_normalize;
+	float value_2b0177e6;
+	vec4 color_2b0177e6;
+	noise_texture_2b0177e6(v_generated, params_2b0177e6, value_2b0177e6, color_2b0177e6);
+	vec4 output_2b0177e6_color = color_2b0177e6;
+	float output_2b0177e6_value = value_2b0177e6;
+	// Bump: dffe4fe0 (FRAG)
+	float fw_dffe4fe0 = max(u_dffe4fe0_filter_width, 0.001);
+	EvalCtx ctx0_dffe4fe0;
+			ctx0_dffe4fe0.uv = UV;
+			ctx0_dffe4fe0.world_pos = sv_world_pos;
+			ctx0_dffe4fe0.world_normal = sv_world_normal;
+	ctx0_dffe4fe0.generated = v_generated;
+	EvalCtx ctxx_dffe4fe0 = ctx0_dffe4fe0;
+			ctxx_dffe4fe0.uv += dFdx(ctx0_dffe4fe0.uv) * fw_dffe4fe0;
+	ctxx_dffe4fe0.generated += dFdx(ctx0_dffe4fe0.generated) * fw_dffe4fe0;
+	EvalCtx ctxy_dffe4fe0 = ctx0_dffe4fe0;
+			ctxy_dffe4fe0.uv += dFdy(ctx0_dffe4fe0.uv) * fw_dffe4fe0;
+	ctxy_dffe4fe0.generated += dFdy(ctx0_dffe4fe0.generated) * fw_dffe4fe0;
+	float h_dffe4fe0 = eval_height_dffe4fe0(ctx0_dffe4fe0, svCtx);
+	vec2 hxy_dffe4fe0 = vec2(
+		eval_height_dffe4fe0(ctxx_dffe4fe0, svCtx),
+		eval_height_dffe4fe0(ctxy_dffe4fe0, svCtx)
+	);
+	vec3 tmpN_dffe4fe0 = node_bump(
+		u_dffe4fe0_strength,
+		u_dffe4fe0_distance * 10.0,
+		fw_dffe4fe0,
+		h_dffe4fe0,
+		sv_world_normal,
+		hxy_dffe4fe0,
+		(u_dffe4fe0_invert ? -1.0 : 1.0),
+		FRONT_FACING,
+		sv_world_pos);
+	vec3 output_dffe4fe0_normal = world_to_view_normal_ctx(tmpN_dffe4fe0, svCtx);
+	// Principled BSDF: 45b79a24
+	Material output_45b79a24_bsdf = bsdf_mini(
+	output_0911ccd3_color, 
+	u_45b79a24_metallic, 
+	u_45b79a24_roughness, 
+	u_45b79a24_ior, 
+	u_45b79a24_alpha, 
+	NORMAL, 
+	normalize(VIEW), 
+	1.0, 
+	u_45b79a24_specular_ior_level, 
+	u_45b79a24_specular_tint, 
+	u_45b79a24_transmission_weight, 
+	u_45b79a24_coat_weight, 
+	u_45b79a24_coat_roughness, 
+	u_45b79a24_coat_ior, 
+	u_45b79a24_coat_tint, 
+	NORMAL, 
+	u_45b79a24_sheen_weight, 
+	u_45b79a24_sheen_roughness, 
+	u_45b79a24_sheen_tint, 
+	u_45b79a24_emission, 
+	u_45b79a24_emission_strength, 
+	true, 
+	SCREEN_UV
+	);
+	// Material Output: d20464e1
+	Material mat_d20464e1 = output_45b79a24_bsdf;
+	ALBEDO   = mat_d20464e1.albedo;
+	ROUGHNESS = mat_d20464e1.roughness;
+	METALLIC = mat_d20464e1.metallic;
+	#ifdef ALPHA_TRANSFER
+		ALPHA = mat_d20464e1.alpha;
+	#endif
+	NORMAL = mat_d20464e1.normal;
+	SPECULAR = mat_d20464e1.specular_level;
+	EMISSION = mat_d20464e1.emission;
+	CLEARCOAT = mat_d20464e1.coat_weight;
+	CLEARCOAT_ROUGHNESS = mat_d20464e1.coat_roughness;
+}
+"
+
+[sub_resource type="Gradient" id="Gradient_bw7x0"]
+offsets = PackedFloat32Array(0, 0.2, 0.55, 0.82, 1)
+colors = PackedColorArray(0, 0, 0, 1, 0.039546244, 0.045186233, 0.042311423, 1, 0.10946175, 0.11953848, 0.10946175, 1, 0.082282715, 0.054480292, 0.03820438, 1, 1, 1, 1, 1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_fdc46"]
+gradient = SubResource("Gradient_bw7x0")
+width = 257
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_k6gwb"]
+render_priority = 0
+shader = SubResource("Shader_bw7x0")
+shader_parameter/u_6896e644_dimensions = 2
+shader_parameter/u_6896e644_fractal_type = 3
+shader_parameter/u_6896e644_normalize = true
+shader_parameter/u_6896e644_w = 0.0
+shader_parameter/u_6896e644_scale = 13.0
+shader_parameter/u_6896e644_detail = 5.0
+shader_parameter/u_6896e644_roughness = 0.7
+shader_parameter/u_6896e644_lacunarity = 2.0
+shader_parameter/u_6896e644_offset = 0.0
+shader_parameter/u_6896e644_gain = 0.5
+shader_parameter/u_6896e644_distortion = 0.0
+shader_parameter/u_0911ccd3_opt_mode = 1
+shader_parameter/u_0911ccd3_colormap = SubResource("GradientTexture2D_fdc46")
+shader_parameter/u_2b0177e6_dimensions = 2
+shader_parameter/u_2b0177e6_fractal_type = 3
+shader_parameter/u_2b0177e6_normalize = true
+shader_parameter/u_2b0177e6_w = 0.0
+shader_parameter/u_2b0177e6_scale = 180.0
+shader_parameter/u_2b0177e6_detail = 2.0
+shader_parameter/u_2b0177e6_roughness = 0.7
+shader_parameter/u_2b0177e6_lacunarity = 2.0
+shader_parameter/u_2b0177e6_offset = 0.0
+shader_parameter/u_2b0177e6_gain = 0.5
+shader_parameter/u_2b0177e6_distortion = 0.0
+shader_parameter/u_dffe4fe0_invert = false
+shader_parameter/u_dffe4fe0_strength = 0.08
+shader_parameter/u_dffe4fe0_distance = 0.008
+shader_parameter/u_dffe4fe0_filter_width = 0.1
+shader_parameter/u_dffe4fe0_normal = Vector3(0, 0, 0)
+shader_parameter/u_45b79a24_metallic = 0.55
+shader_parameter/u_45b79a24_roughness = 0.72
+shader_parameter/u_45b79a24_ior = 1.5
+shader_parameter/u_45b79a24_alpha = 1.0
+shader_parameter/u_45b79a24_normal = Vector3(0, 0, 0)
+shader_parameter/u_45b79a24_diffuse_roughness = 0.0
+shader_parameter/u_45b79a24_subsurface_weight = 0.0
+shader_parameter/u_45b79a24_subsurface_radius = Vector3(1, 0.2, 0.1)
+shader_parameter/u_45b79a24_subsurface_scale = 0.005
+shader_parameter/u_45b79a24_subsurface_ior = 1.4
+shader_parameter/u_45b79a24_subsurface_anisotropy = 0.0
+shader_parameter/u_45b79a24_specular_ior_level = 0.5
+shader_parameter/u_45b79a24_specular_tint = Color(1, 1, 1, 1)
+shader_parameter/u_45b79a24_anisotropic = 0.0
+shader_parameter/u_45b79a24_anisotropic_rotation = 0.0
+shader_parameter/u_45b79a24_tangent = Vector3(0, 0, 0)
+shader_parameter/u_45b79a24_transmission_weight = 0.0
+shader_parameter/u_45b79a24_coat_weight = 0.0
+shader_parameter/u_45b79a24_coat_roughness = 0.03
+shader_parameter/u_45b79a24_coat_ior = 1.5
+shader_parameter/u_45b79a24_coat_tint = Color(1, 1, 1, 1)
+shader_parameter/u_45b79a24_coat_normal = Vector3(0, 0, 0)
+shader_parameter/u_45b79a24_sheen_weight = 0.0
+shader_parameter/u_45b79a24_sheen_roughness = 0.5
+shader_parameter/u_45b79a24_sheen_tint = Color(1, 1, 1, 1)
+shader_parameter/u_45b79a24_emission = Color(0, 0, 0, 1)
+shader_parameter/u_45b79a24_emission_strength = 0.0
+shader_parameter/u_45b79a24_thin_film_thickness = 0.0
+shader_parameter/u_45b79a24_thin_film_ior = 1.33
+shader_parameter/u_do_multiscatter = true
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_k6gwb"]
+points = PackedVector3Array(-26.676292, -0.23281127, -7, -26.676292, 0.23276429, -7, 26.670906, -0.23281127, -7, -26.676292, -0.23793265, -6.9397025, -27.155443, -0.23699294, -6.9122944, -27.263117, -0.23281127, -6.9397025, -26.676292, 0.23788567, -6.9397025, 26.670906, 0.23276429, -7, -27.263117, 0.23276429, -6.9397025, -27.155443, 0.23694597, -6.9122944, 27.257732, -0.23281127, -6.9397025, 27.150059, -0.23699294, -6.9122944, 26.670906, -0.23793265, -6.9397025, -26.676292, -0.24, -6.790329, -27.263117, -0.23793265, -6.790329, -27.5, -0.23281127, -6.790329, -26.676292, 0.24000002, -6.790329, 26.670906, 0.23788567, -6.9397025, 27.150059, 0.23694597, -6.9122944, 27.257732, 0.23276429, -6.9397025, -27.5, 0.23276429, -6.790329, -27.263117, 0.23788567, -6.790329, 27.5, -0.23281127, -6.790329, 26.670906, -0.24, -6.790329, 27.257732, -0.23793265, -6.790329, -26.676292, -0.24, 6.7889585, -27.263117, -0.23793265, 6.7889585, -27.5, -0.23281127, 6.7889585, -26.676292, 0.24000002, 6.7889585, 26.670906, 0.24000002, -6.790329, 27.257732, 0.23788567, -6.790329, 27.5, 0.23276429, -6.790329, -27.5, 0.23276429, 6.7889585, -27.263117, 0.23788567, 6.7889585, 27.5, -0.23281127, 6.7889585, 26.670906, -0.24, 6.7889585, 27.257732, -0.23793265, 6.7889585, -26.676292, -0.23793265, 6.9383316, -27.155443, -0.23699294, 6.910924, -27.263117, -0.23281127, 6.9383316, -26.676292, 0.23788567, 6.9383316, 26.670906, 0.24000002, 6.7889585, -27.155443, 0.23694597, 6.910924, 27.257732, 0.23788567, 6.7889585, 27.5, 0.23276429, 6.7889585, -27.263117, 0.23276429, 6.9383316, 27.257732, -0.23281127, 6.9383316, 27.150059, -0.23699294, 6.910924, 26.670906, -0.23793265, 6.9383316, -26.676292, -0.23281127, 7, -26.676292, 0.23276429, 7, 26.670906, 0.23788567, 6.9383316, 27.150059, 0.23694597, 6.910924, 27.257732, 0.23276429, 6.9383316, 26.670906, -0.23281127, 7, 26.670906, 0.23276429, 7)
+
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bulb"]
 resource_name = "M_LampBulb_Emissive"
+albedo_color = Color(0.9, 0.85, 0.75, 1)
 emission_enabled = true
 emission = Color(1, 0.9, 0.72, 1)
 emission_energy_multiplier = 1.8
-albedo_color = Color(0.9, 0.85, 0.75, 1)
 
 [sub_resource type="Environment" id="Environment_bjqgx"]
 background_mode = 1
-background_color = Color(0.16, 0.18, 0.21, 1)
+background_color = Color(0.3867779, 0.4226824, 0.4801072, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.42, 0.46, 0.52, 1)
 ambient_light_energy = 0.25
@@ -46,124 +410,252 @@ exposure_multiplier = 1.05
 
 [node name="Industrial_Hall_06_Baked_Material" parent="." unique_id=1965768176 instance=ExtResource("1_ylqvr")]
 
-[node name="Air_Tank" parent="Industrial_Hall_06_Baked_Material" index="1" unique_id=1923511040]
+[node name="Air_Power" parent="Industrial_Hall_06_Baked_Material" index="0" unique_id=877408913]
+instance_shader_parameters/bbox_max = Vector3(1, 1, 1)
+instance_shader_parameters/bbox_min = Vector3(-1, -1.1593006, -1)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Air_Tank" parent="Industrial_Hall_06_Baked_Material" index="1" unique_id=1419925319]
+instance_shader_parameters/bbox_max = Vector3(1.4999992, 1, 1.5000005)
+instance_shader_parameters/bbox_min = Vector3(-1.5000008, -2.9484591, -1.5)
 surface_material_override/0 = ExtResource("2_k6gwb")
 
-[node name="Area_Lamp_01" parent="Industrial_Hall_06_Baked_Material" index="2" unique_id=442896209]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -2, 7.65, 1)
+[node name="Area_Lamp_01" parent="Industrial_Hall_06_Baked_Material" index="2" unique_id=621761670]
+transform = Transform3D(0.9998453, 0.01758735, 0, 0, 0, 1, 0.01758735, -0.9998453, 0, -2, 7.65, 1)
 light_intensity_lumens = 2500.0
-shadow_enabled = true
-shadow_normal_bias = 0.5
-shadow_blur = 3.0
 light_temperature = 4800.0
 light_color = Color(1, 0.96, 0.9, 1)
 light_volumetric_fog_energy = 0.5
+shadow_enabled = true
+shadow_normal_bias = 0.5
+shadow_blur = 3.0
 spot_angle = 30.0
 
-[node name="Area_Skylight_01" parent="Industrial_Hall_06_Baked_Material" index="3" unique_id=1779949794]
-light_intensity_lumens = 1000.0
-light_temperature = 6500.0
+[node name="Area_Skylight_01" parent="Industrial_Hall_06_Baked_Material" index="3" unique_id=617413201]
 light_volumetric_fog_energy = 0.5
 shadow_enabled = true
 shadow_normal_bias = 0.5
 shadow_blur = 3.0
 
-[node name="Area_Skylight_01_001" parent="Industrial_Hall_06_Baked_Material" index="4" unique_id=1835352062]
-light_intensity_lumens = 1000.0
-light_temperature = 6500.0
+[node name="Area_Skylight_01_001" parent="Industrial_Hall_06_Baked_Material" index="4" unique_id=46986530]
 light_volumetric_fog_energy = 0.5
 shadow_enabled = true
 shadow_normal_bias = 0.5
 shadow_blur = 3.0
 
-[node name="Area_Window_01" parent="Industrial_Hall_06_Baked_Material" index="5" unique_id=577813241]
+[node name="Area_Window_01" parent="Industrial_Hall_06_Baked_Material" index="5" unique_id=10102186]
 light_intensity_lumens = 1200.0
-light_temperature = 6500.0
 light_volumetric_fog_energy = 0.5
 shadow_enabled = true
 shadow_normal_bias = 0.5
 shadow_blur = 3.0
 
-[node name="Area_Window_02" parent="Industrial_Hall_06_Baked_Material" index="6" unique_id=1360214898]
+[node name="Area_Window_02" parent="Industrial_Hall_06_Baked_Material" index="6" unique_id=1014050785]
 light_intensity_lumens = 1200.0
-light_temperature = 6500.0
 light_volumetric_fog_energy = 0.5
 shadow_enabled = true
 shadow_normal_bias = 0.5
 shadow_blur = 3.0
 
-[node name="球体_001" parent="Industrial_Hall_06_Baked_Material" index="58"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 7.76, 1)
-cast_shadow = 0
-material_override = SubResource("StandardMaterial3D_bulb")
-
-[node name="锥体" parent="Industrial_Hall_06_Baked_Material" index="61"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 7.95, 1)
-cast_shadow = 0
-
-[node name="Lamp_Cable_01" parent="Industrial_Hall_06_Baked_Material" index="31"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 11.24271, 1)
-
-[node name="ControlBox_Label_Plate" parent="Industrial_Hall_06_Baked_Material" index="15" unique_id=156553110]
+[node name="ControlBox_Label_Plate" parent="Industrial_Hall_06_Baked_Material" index="15" unique_id=864960629]
+instance_shader_parameters/bbox_max = Vector3(0.5, 0.40296304, 0.7720637)
+instance_shader_parameters/bbox_min = Vector3(-0.5, -0.60703695, -0.027936364)
 surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Floor_Main" parent="Industrial_Hall_06_Baked_Material" index="21" unique_id=245698090]
+[node name="Debris_Stone_02_002" parent="Industrial_Hall_06_Baked_Material" index="17" unique_id=2120101049]
+instance_shader_parameters/bbox_max = Vector3(0.015235007, 0.1348092, 0.21918331)
+instance_shader_parameters/bbox_min = Vector3(-0.50418115, -0.1, -0.11)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Debris_Stone_02_004" parent="Industrial_Hall_06_Baked_Material" index="18" unique_id=783020663]
+instance_shader_parameters/bbox_max = Vector3(0.12309176, 0.13480918, 0.21918331)
+instance_shader_parameters/bbox_min = Vector3(-0.70201707, -0.22474204, -0.11)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Electrical_Box_01" parent="Industrial_Hall_06_Baked_Material" index="19" unique_id=1443314352]
+instance_shader_parameters/bbox_max = Vector3(0.55, 0.35, 0.125)
+instance_shader_parameters/bbox_min = Vector3(-0.55, -0.35, -0.125)
+surface_material_override/0 = SubResource("ShaderMaterial_k6gwb")
+
+[node name="Floor_Main" parent="Industrial_Hall_06_Baked_Material" index="21" unique_id=78556102]
+instance_shader_parameters/bbox_max = Vector3(27.5, 0.24, 7)
+instance_shader_parameters/bbox_min = Vector3(-27.5, -0.24, -7)
 surface_material_override/0 = ExtResource("2_5jcbk")
 
-[node name="Gearbox_Base" parent="Industrial_Hall_06_Baked_Material" index="25" unique_id=2146097891]
+[node name="StaticBody3D" type="StaticBody3D" parent="Industrial_Hall_06_Baked_Material/Floor_Main" index="0" unique_id=903995014]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Industrial_Hall_06_Baked_Material/Floor_Main/StaticBody3D" unique_id=1800400729]
+shape = SubResource("ConvexPolygonShape3D_k6gwb")
+
+[node name="Flywheel_Bearing" parent="Industrial_Hall_06_Baked_Material/Flywheel_Assembly" parent_id_path=PackedInt32Array(1965768176, 1153820645) index="0" unique_id=1404872422]
+instance_shader_parameters/bbox_max = Vector3(0.38, 0.175, 0.38)
+instance_shader_parameters/bbox_min = Vector3(-0.38, -0.175, -0.38)
 surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Gearbox_Main" parent="Industrial_Hall_06_Baked_Material" index="27" unique_id=444546962]
+[node name="Flywheel_Rim" parent="Industrial_Hall_06_Baked_Material/Flywheel_Assembly" parent_id_path=PackedInt32Array(1965768176, 1153820645) index="1" unique_id=1158239229]
+instance_shader_parameters/bbox_max = Vector3(1.27, 0.12, 1.27)
+instance_shader_parameters/bbox_min = Vector3(-1.27, -0.12, -1.27)
 surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Lever_Hinge" parent="Industrial_Hall_06_Baked_Material" index="32" unique_id=1444939963]
+[node name="Flywheel_Spoke_01" parent="Industrial_Hall_06_Baked_Material/Flywheel_Assembly" parent_id_path=PackedInt32Array(1965768176, 1153820645) index="2" unique_id=1696081859]
+instance_shader_parameters/bbox_max = Vector3(1, 1, 1)
+instance_shader_parameters/bbox_min = Vector3(-1, -1, -1)
 surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Pipe_Flange_01" parent="Industrial_Hall_06_Baked_Material" index="37" unique_id=1630443505]
+[node name="Flywheel_Spoke_02" parent="Industrial_Hall_06_Baked_Material/Flywheel_Assembly" parent_id_path=PackedInt32Array(1965768176, 1153820645) index="3" unique_id=1801818618]
+instance_shader_parameters/bbox_max = Vector3(1, 1, 1)
+instance_shader_parameters/bbox_min = Vector3(-1, -1, -1)
 surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Pipe_Flange_02" parent="Industrial_Hall_06_Baked_Material" index="38" unique_id=1447249563]
+[node name="Flywheel_Spoke_03" parent="Industrial_Hall_06_Baked_Material/Flywheel_Assembly" parent_id_path=PackedInt32Array(1965768176, 1153820645) index="4" unique_id=157697106]
+instance_shader_parameters/bbox_max = Vector3(1, 1, 1)
+instance_shader_parameters/bbox_min = Vector3(-1, -1, -1)
 surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Pipe_Flange_03" parent="Industrial_Hall_06_Baked_Material" index="39" unique_id=738718868]
+[node name="Flywheel_Spoke_04" parent="Industrial_Hall_06_Baked_Material/Flywheel_Assembly" parent_id_path=PackedInt32Array(1965768176, 1153820645) index="5" unique_id=1084290418]
+instance_shader_parameters/bbox_max = Vector3(1, 1, 1)
+instance_shader_parameters/bbox_min = Vector3(-1, -1, -1)
 surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Roof_Broken_01" parent="Industrial_Hall_06_Baked_Material" index="46" unique_id=637677688]
+[node name="Flywheel_Hub" parent="Industrial_Hall_06_Baked_Material" index="23" unique_id=1863120852]
+instance_shader_parameters/bbox_max = Vector3(0.28, 0.225, 0.28)
+instance_shader_parameters/bbox_min = Vector3(-0.28, -0.225, -0.28)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Flywheel_Spoke_03_001" parent="Industrial_Hall_06_Baked_Material" index="24" unique_id=1170750417]
+instance_shader_parameters/bbox_max = Vector3(1, 15.000002, 1)
+instance_shader_parameters/bbox_min = Vector3(-1, -15.000002, -1)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Gearbox_Base" parent="Industrial_Hall_06_Baked_Material" index="25" unique_id=1684213967]
+instance_shader_parameters/bbox_max = Vector3(1, 1, 1)
+instance_shader_parameters/bbox_min = Vector3(-1, -1, -1)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Gearbox_Bearing" parent="Industrial_Hall_06_Baked_Material" index="26" unique_id=2071099545]
+instance_shader_parameters/bbox_max = Vector3(0.45, 0.125, 0.45)
+instance_shader_parameters/bbox_min = Vector3(-0.45, -0.125, -0.45)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Gearbox_Main" parent="Industrial_Hall_06_Baked_Material" index="27" unique_id=1233181207]
+instance_shader_parameters/bbox_max = Vector3(1, 5.6563673, 12.000002)
+instance_shader_parameters/bbox_min = Vector3(-21.028095, -4.029809, -6.8171787)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Gearbox_Output_Shaft" parent="Industrial_Hall_06_Baked_Material" index="28" unique_id=1594700831]
+instance_shader_parameters/bbox_max = Vector3(0.12, 0.325, 0.12)
+instance_shader_parameters/bbox_min = Vector3(-0.12, -0.325, -0.12)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Gearbox_Pulley" parent="Industrial_Hall_06_Baked_Material" index="29" unique_id=1092087120]
+instance_shader_parameters/bbox_max = Vector3(0.65000004, 0.1, 0.65000004)
+instance_shader_parameters/bbox_min = Vector3(-0.65000004, -0.1, -0.65000004)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Gearbox_Shaft" parent="Industrial_Hall_06_Baked_Material" index="30" unique_id=1672825555]
+instance_shader_parameters/bbox_max = Vector3(0.45, 0.125, 0.45)
+instance_shader_parameters/bbox_min = Vector3(-0.45, -0.125, -0.45)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Lamp_Cable_01" parent="Industrial_Hall_06_Baked_Material" index="31" unique_id=859412416]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 11.24271, 1)
+
+[node name="Lever_Hinge" parent="Industrial_Hall_06_Baked_Material" index="32" unique_id=757102313]
+instance_shader_parameters/bbox_max = Vector3(0.22, 0.2, 0.22)
+instance_shader_parameters/bbox_min = Vector3(-0.22, -0.2, -0.22)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Pipe_Flange_01" parent="Industrial_Hall_06_Baked_Material" index="37" unique_id=1227644444]
+instance_shader_parameters/bbox_max = Vector3(0.05894816, 0.024635047, 0.37499988)
+instance_shader_parameters/bbox_min = Vector3(-0.69105196, -0.25446436, -0.37500024)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Pipe_Flange_02" parent="Industrial_Hall_06_Baked_Material" index="38" unique_id=1771358171]
+instance_shader_parameters/bbox_max = Vector3(0.05894816, 0.024635047, 0.37499988)
+instance_shader_parameters/bbox_min = Vector3(-0.69105196, -0.25446436, -0.37500024)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Pipe_Flange_03" parent="Industrial_Hall_06_Baked_Material" index="39" unique_id=116129565]
+instance_shader_parameters/bbox_max = Vector3(0.05894816, 0.024635047, 0.37499988)
+instance_shader_parameters/bbox_min = Vector3(-0.69105196, -0.25446436, -0.37500024)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Pipe_Support_01" parent="Industrial_Hall_06_Baked_Material" index="42" unique_id=2005439447]
+instance_shader_parameters/bbox_max = Vector3(0.06, 0.25, 0.2)
+instance_shader_parameters/bbox_min = Vector3(-0.06, -0.25, -0.2)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Pipe_Support_01_001" parent="Industrial_Hall_06_Baked_Material" index="43" unique_id=856801551]
+instance_shader_parameters/bbox_max = Vector3(0.06, 0.25, 0.2)
+instance_shader_parameters/bbox_min = Vector3(-0.06, -0.25, -0.2)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Pipe_Support_01_002" parent="Industrial_Hall_06_Baked_Material" index="44" unique_id=661723079]
+instance_shader_parameters/bbox_max = Vector3(0.06, 0.25, 0.2)
+instance_shader_parameters/bbox_min = Vector3(-0.06, -0.25, -0.2)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Pipe_Support_01_003" parent="Industrial_Hall_06_Baked_Material" index="45" unique_id=1595634426]
+instance_shader_parameters/bbox_max = Vector3(0.06, 0.4, 0.30950537)
+instance_shader_parameters/bbox_min = Vector3(-0.06, -0.4, -0.30950537)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Roof_Broken_01" parent="Industrial_Hall_06_Baked_Material" index="46" unique_id=1158453327]
 instance_shader_parameters/bbox_max = Vector3(49.117958, 1.3967514, 6.0640306)
 instance_shader_parameters/bbox_min = Vector3(-8.34048, -0.15, -8.624184)
 surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Tank_Body" parent="Industrial_Hall_06_Baked_Material" index="49" unique_id=1543199352]
+[node name="Tank_Base_Plate" parent="Industrial_Hall_06_Baked_Material" index="48" unique_id=579989302]
+instance_shader_parameters/bbox_max = Vector3(2.1, 0.12, 2.1)
+instance_shader_parameters/bbox_min = Vector3(-2.1, -0.12, -2.1)
+surface_material_override/0 = ExtResource("3_k6gwb")
+
+[node name="Tank_Body" parent="Industrial_Hall_06_Baked_Material" index="49" unique_id=697135623]
+instance_shader_parameters/bbox_max = Vector3(1.8000004, 1.8485651, 1.7999994)
+instance_shader_parameters/bbox_min = Vector3(-1.8, -5.75, -1.8000005)
 surface_material_override/0 = ExtResource("2_k6gwb")
 
-[node name="Tank_Ring_Lower" parent="Industrial_Hall_06_Baked_Material" index="50" unique_id=766379788]
+[node name="Tank_Ring_Lower" parent="Industrial_Hall_06_Baked_Material" index="50" unique_id=1476614432]
+instance_shader_parameters/bbox_max = Vector3(2.05, 0.15, 2.05)
+instance_shader_parameters/bbox_min = Vector3(-2.05, -0.15, -2.05)
 surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Tank_Ring_Upper" parent="Industrial_Hall_06_Baked_Material" index="51" unique_id=70119747]
+[node name="Tank_Ring_Upper" parent="Industrial_Hall_06_Baked_Material" index="51" unique_id=1799911699]
+instance_shader_parameters/bbox_max = Vector3(2.05, 0.15, 2.05)
+instance_shader_parameters/bbox_min = Vector3(-2.05, -0.15, -2.05)
 surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Wall_Back" parent="Industrial_Hall_06_Baked_Material" index="53" unique_id=1248959292]
+[node name="Wall_Back" parent="Industrial_Hall_06_Baked_Material" index="53" unique_id=208176583]
 instance_shader_parameters/bbox_max = Vector3(27.5, 14.85, 7.0000005)
 instance_shader_parameters/bbox_min = Vector3(-27.5, -0.1500001, -6.9999995)
 surface_material_override/0 = ExtResource("4_k6gwb")
 
-[node name="Window_Frame" parent="Industrial_Hall_06_Baked_Material" index="54" unique_id=966299853]
+[node name="Window_Frame" parent="Industrial_Hall_06_Baked_Material" index="54" unique_id=1232633427]
+instance_shader_parameters/bbox_max = Vector3(14.778431, 12.053923, 6.724998)
+instance_shader_parameters/bbox_min = Vector3(9.278431, 8.853921, 6.5749984)
 surface_material_override/0 = ExtResource("4_k6gwb")
 
-[node name="Window_Frame_001" parent="Industrial_Hall_06_Baked_Material" index="55" unique_id=777647819]
+[node name="Window_Frame_001" parent="Industrial_Hall_06_Baked_Material" index="55" unique_id=1308615275]
+instance_shader_parameters/bbox_max = Vector3(-13.295359, 12.053923, 6.7250004)
+instance_shader_parameters/bbox_min = Vector3(-18.795359, 8.853921, 6.575)
 surface_material_override/0 = ExtResource("4_k6gwb")
 
-[node name="面光" parent="Industrial_Hall_06_Baked_Material" index="62" unique_id=406285951]
+[node name="球体_001" parent="Industrial_Hall_06_Baked_Material" index="58" unique_id=372087043]
+material_override = SubResource("StandardMaterial3D_bulb")
+cast_shadow = 0
+
+[node name="锥体" parent="Industrial_Hall_06_Baked_Material" index="61" unique_id=1034673107]
+cast_shadow = 0
+
+[node name="面光" parent="Industrial_Hall_06_Baked_Material" index="62" unique_id=1086056366]
 transform = Transform3D(-0.980581, 0, 0.196116, 0.121045, 0.786796, 0.605228, -0.154303, 0.617213, -0.771517, 8, 6, -3)
 light_intensity_lumens = 2000.0
-light_temperature = 6500.0
 light_volumetric_fog_energy = 0.3
 shadow_enabled = true
 shadow_normal_bias = 0.5
 shadow_blur = 3.0
 
 [node name="Lighting" type="Node3D" parent="." unique_id=1901096709]
-visible = false
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="Lighting" unique_id=1541576498]
 environment = SubResource("Environment_bjqgx")
@@ -178,7 +670,7 @@ script = ExtResource("3_ylqvr")
 target_path = NodePath("../Gameplay/Player")
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig" unique_id=2142793854]
-transform = Transform3D(-0.9770456, 0.032958027, 0.21046554, 0, 0.98795986, -0.15471041, -0.21303047, -0.15115911, -0.9652818, 12.218994, -0.6537714, 3.8164167)
+transform = Transform3D(-0.9770456, 0.032958027, 0.21046555, 0, 0.98795986, -0.15471041, -0.21303047, -0.15115911, -0.96528184, 4.150604, -0.6537714, -5.785716)
 attributes = SubResource("CameraAttributesPractical_exp")
 fov = 42.0
 
