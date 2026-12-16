@@ -22,3 +22,5 @@ shape = SubResource("CapsuleShape3D_ft8w5")
 transform = Transform3D(1.42, 0, 0, 0, 1.42, 0, 0, 0, 1.42, 0, 0, 0)
 
 [node name="InteractionArea" type="Area3D" parent="." unique_id=1217773563]
+
+[editable path="VisualRoot/InsideBoyModel"]
