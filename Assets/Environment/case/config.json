@@ -1,0 +1,15 @@
+{
+  "output_dir": "D:/front_end/godot/inside-industrial/Assets/Environment/case",
+  "hotkey_jxl": "F9",
+  "hotkey_avif": "F10",
+  "jxl": {
+    "quality": 60,
+    "speed": 7
+  },
+  "avif": {
+    "quality": 55,
+    "speed": 6
+  },
+  "notify": true,
+  "monitor": 1
+}

@@ -1,0 +1,6 @@
+# 截图工具运行环境（不上传）
+.venv/
+*.log
+*.pid
+
+# 保留：screen_capture.py / config.json / *.bat / 截图图片 (*.jxl *.avif)
