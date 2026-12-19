@@ -60,15 +60,15 @@ def load_config() -> None:
     if not os.path.isfile(CONFIG_PATH):
         with open(CONFIG_PATH, "w", encoding="utf-8") as f:
             json.dump(DEFAULT_CONFIG, f, ensure_ascii=False, indent=2)
-        log("已生成默认配置 config.json")
+        log("Generated default config.json")
         return
     try:
         with open(CONFIG_PATH, "r", encoding="utf-8") as f:
             user = json.load(f)
         CONFIG.update(user)
-        log("配置已加载")
+        log("Config loaded")
     except Exception as exc:
-        log("配置读取失败，使用默认：%r" % exc)
+        log("Config read failed, using defaults: %r" % exc)
 
 
 # =========================================================
@@ -154,13 +154,13 @@ def do_capture(fmt: str) -> None:
                 img.save(dst, "JXL", quality=quality)
 
         size = os.path.getsize(dst)
-        msg = "已保存 %s (%d KB)" % (os.path.basename(dst), size // 1024)
+        msg = "Saved %s (%d KB)" % (os.path.basename(dst), size // 1024)
         log(msg)
-        notify("截图已保存 - %s" % fmt.upper(), msg)
+        notify("Screenshot saved - %s" % fmt.upper(), msg)
     except Exception as exc:
-        err = "截图失败：%r\n%s" % (exc, traceback.format_exc())
+        err = "Capture failed: %r\n%s" % (exc, traceback.format_exc())
         log(err)
-        notify("截图失败 - %s" % fmt.upper(), str(exc))
+        notify("Capture failed - %s" % fmt.upper(), str(exc))
 
 
 # =========================================================
@@ -210,15 +210,15 @@ def hotkey_loop():
     for hid, text, fmt in bindings:
         parsed = parse_hotkey(text)
         if parsed is None:
-            log("热键配置无效：%s" % text)
+            log("Invalid hotkey config: %s" % text)
             continue
         mods, vk = parsed
         ok = user32.RegisterHotKey(None, hid, mods, vk)
         if ok:
             actions[hid] = fmt
-            log("热键注册成功：%s -> %s" % (text, fmt.upper()))
+            log("Hotkey registered: %s -> %s" % (text, fmt.upper()))
         else:
-            log("热键注册失败（可能被占用）：%s" % text)
+            log("Hotkey registration failed (maybe in use): %s" % text)
 
     msg = wintypes.MSG()
     while True:
@@ -235,7 +235,7 @@ def hotkey_loop():
 
     for hid in actions:
         user32.UnregisterHotKey(None, hid)
-    log("热键线程退出")
+    log("Hotkey thread exited")
 
 
 def stop_hotkey_thread():
@@ -248,7 +248,7 @@ def stop_hotkey_thread():
 # =========================================================
 
 def on_exit(icon, item):
-    log("收到退出指令")
+    log("Exit requested")
     stop_hotkey_thread()
     icon.stop()
 
@@ -258,7 +258,7 @@ def open_output(icon, item):
         os.makedirs(CONFIG["output_dir"], exist_ok=True)
         os.startfile(CONFIG["output_dir"])
     except Exception as exc:
-        log("打开目录失败：%r" % exc)
+        log("Failed to open output dir: %r" % exc)
 
 
 def capture_item(fmt):
@@ -270,18 +270,18 @@ def capture_item(fmt):
 def build_menu():
     from pystray import MenuItem, Menu
     return Menu(
-        MenuItem("截图为 JXL (%s)" % CONFIG.get("hotkey_jxl", "F9"), capture_item("jxl")),
-        MenuItem("截图为 AVIF (%s)" % CONFIG.get("hotkey_avif", "F10"), capture_item("avif")),
+        MenuItem("Capture JXL (%s)" % CONFIG.get("hotkey_jxl", "F9"), capture_item("jxl")),
+        MenuItem("Capture AVIF (%s)" % CONFIG.get("hotkey_avif", "F10"), capture_item("avif")),
         Menu.SEPARATOR,
-        MenuItem("打开输出目录", open_output),
-        MenuItem("退出", on_exit),
+        MenuItem("Open output folder", open_output),
+        MenuItem("Exit", on_exit),
     )
 
 
 def main():
     load_config()
     log("=" * 48)
-    log("截图工具启动 (PID %d)" % os.getpid())
+    log("Capture tool started (PID %d)" % os.getpid())
     try:
         with open(PID_PATH, "w", encoding="utf-8") as f:
             f.write(str(os.getpid()))
@@ -293,7 +293,7 @@ def main():
     ICON = pystray.Icon(
         "ScreenCapture",
         make_icon_image(),
-        "截图工具 (F9=JXL / F10=AVIF)",
+        "Capture Tool (F9=JXL / F10=AVIF)",
         build_menu(),
     )
 
@@ -302,7 +302,7 @@ def main():
     HOTKEY_THREAD.start()
 
     ICON.run()
-    log("截图工具已退出")
+    log("Capture tool exited")
     try:
         os.remove(PID_PATH)
     except Exception:
