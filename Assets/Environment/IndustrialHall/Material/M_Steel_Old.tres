@@ -22,64 +22,64 @@ struct EvalCtx {
 		};
 varying vec3 v_generated;
 // UNIFORMS
-uniform int u_6896e644_dimensions : hint_enum(\"1D\",\"2D\",\"3D\",\"4D\") = 2;
-uniform int u_6896e644_fractal_type : hint_enum(\"Multifractal\",\"Ridged Multifractal\",\"Hybrid Multifractal\",\"fBm\",\"Hetero Terrain\") = 3;
-uniform bool u_6896e644_normalize = true;
-uniform float u_6896e644_w = 0.0;
-uniform float u_6896e644_scale = 13;
-uniform float u_6896e644_detail : hint_range(0.0,15.0,0.1) = 5;
-uniform float u_6896e644_roughness : hint_range(0.0,1.0,0.01) = 0.69999998807907;
-uniform float u_6896e644_lacunarity = 2;
-uniform float u_6896e644_offset = 0.0;
-uniform float u_6896e644_gain = 0.5;
-uniform float u_6896e644_distortion = 0;
-uniform int u_0911ccd3_opt_mode : hint_enum(\"CONST\",\"LINEAR\") = 1;
-uniform sampler2D u_0911ccd3_colormap;
-uniform int u_2b0177e6_dimensions : hint_enum(\"1D\",\"2D\",\"3D\",\"4D\") = 2;
-uniform int u_2b0177e6_fractal_type : hint_enum(\"Multifractal\",\"Ridged Multifractal\",\"Hybrid Multifractal\",\"fBm\",\"Hetero Terrain\") = 3;
-uniform bool u_2b0177e6_normalize = true;
-uniform float u_2b0177e6_w = 0.0;
-uniform float u_2b0177e6_scale = 180;
-uniform float u_2b0177e6_detail : hint_range(0.0,15.0,0.1) = 2;
-uniform float u_2b0177e6_roughness : hint_range(0.0,1.0,0.01) = 0.69999998807907;
-uniform float u_2b0177e6_lacunarity = 2;
-uniform float u_2b0177e6_offset = 0.0;
-uniform float u_2b0177e6_gain = 0.5;
-uniform float u_2b0177e6_distortion = 0;
-uniform bool u_dffe4fe0_invert = false;
-uniform float u_dffe4fe0_strength : hint_range(0.0,1.0,0.01) = 0.07999999821186;
-uniform float u_dffe4fe0_distance : hint_range(0.0,1000.0,0.001) = 0.00800000037998;
-uniform float u_dffe4fe0_filter_width : hint_range(0.0,10.0,0.001) = 0.10000000149012;
-uniform vec3 u_dffe4fe0_normal = vec3(0.0, 0.0, 0.0);
-uniform float u_45b79a24_metallic : hint_range(0.0,1.0,0.01) = 0.55000001192093;
-uniform float u_45b79a24_roughness : hint_range(0.0,1.0,0.01) = 0.72000002861023;
-uniform float u_45b79a24_ior : hint_range(1.0,100.0,0.01) = 1.5;
-uniform float u_45b79a24_alpha : hint_range(0.0,1.0,0.01) = 1;
-uniform vec3 u_45b79a24_normal = vec3(0.0, 0.0, 0.0);
-uniform float u_45b79a24_diffuse_roughness = 0;
-uniform float u_45b79a24_subsurface_weight = 0;
-uniform vec3 u_45b79a24_subsurface_radius = vec3(1.0, 0.20000000298023, 0.10000000149012);
-uniform float u_45b79a24_subsurface_scale = 0.00499999988824;
-uniform float u_45b79a24_subsurface_ior = 1.4;
-uniform float u_45b79a24_subsurface_anisotropy = 0;
-uniform float u_45b79a24_specular_ior_level : hint_range(0.0,1.0,0.01) = 0.5;
-uniform vec4 u_45b79a24_specular_tint : source_color = vec4(1.0, 1.0, 1.0, 1.0);
-uniform float u_45b79a24_anisotropic = 0;
-uniform float u_45b79a24_anisotropic_rotation = 0;
-uniform vec3 u_45b79a24_tangent = vec3(0.0, 0.0, 0.0);
-uniform float u_45b79a24_transmission_weight : hint_range(0.0,1.0,0.01) = 0;
-uniform float u_45b79a24_coat_weight : hint_range(0.0,1.0,0.01) = 0;
-uniform float u_45b79a24_coat_roughness : hint_range(0.0,1.0,0.01) = 0.02999999932945;
-uniform float u_45b79a24_coat_ior : hint_range(1.0,4.0,0.01) = 1.5;
-uniform vec4 u_45b79a24_coat_tint : source_color = vec4(1.0, 1.0, 1.0, 1.0);
-uniform vec3 u_45b79a24_coat_normal = vec3(0.0, 0.0, 0.0);
-uniform float u_45b79a24_sheen_weight : hint_range(0.0,1.0,0.01) = 0;
-uniform float u_45b79a24_sheen_roughness : hint_range(0.0,1.0,0.01) = 0.5;
-uniform vec4 u_45b79a24_sheen_tint : source_color = vec4(1.0, 1.0, 1.0, 1.0);
-uniform vec4 u_45b79a24_emission : source_color = vec4(0.0, 0.0, 0.0, 1.0);
-uniform float u_45b79a24_emission_strength : hint_range(0.0,100.0,0.01) = 0;
-uniform float u_45b79a24_thin_film_thickness = 0;
-uniform float u_45b79a24_thin_film_ior = 1.33000004291534;
+uniform int u_62bad08b_dimensions : hint_enum(\"1D\",\"2D\",\"3D\",\"4D\") = 2;
+uniform int u_62bad08b_fractal_type : hint_enum(\"Multifractal\",\"Ridged Multifractal\",\"Hybrid Multifractal\",\"fBm\",\"Hetero Terrain\") = 3;
+uniform bool u_62bad08b_normalize = true;
+uniform float u_62bad08b_w = 0.0;
+uniform float u_62bad08b_scale = 13;
+uniform float u_62bad08b_detail : hint_range(0.0,15.0,0.1) = 5;
+uniform float u_62bad08b_roughness : hint_range(0.0,1.0,0.01) = 0.69999998807907;
+uniform float u_62bad08b_lacunarity = 2;
+uniform float u_62bad08b_offset = 0.0;
+uniform float u_62bad08b_gain = 0.5;
+uniform float u_62bad08b_distortion = 0;
+uniform int u_23e251d9_opt_mode : hint_enum(\"CONST\",\"LINEAR\") = 1;
+uniform sampler2D u_23e251d9_colormap;
+uniform int u_2bd8a174_dimensions : hint_enum(\"1D\",\"2D\",\"3D\",\"4D\") = 2;
+uniform int u_2bd8a174_fractal_type : hint_enum(\"Multifractal\",\"Ridged Multifractal\",\"Hybrid Multifractal\",\"fBm\",\"Hetero Terrain\") = 3;
+uniform bool u_2bd8a174_normalize = true;
+uniform float u_2bd8a174_w = 0.0;
+uniform float u_2bd8a174_scale = 180;
+uniform float u_2bd8a174_detail : hint_range(0.0,15.0,0.1) = 2;
+uniform float u_2bd8a174_roughness : hint_range(0.0,1.0,0.01) = 0.69999998807907;
+uniform float u_2bd8a174_lacunarity = 2;
+uniform float u_2bd8a174_offset = 0.0;
+uniform float u_2bd8a174_gain = 0.5;
+uniform float u_2bd8a174_distortion = 0;
+uniform bool u_d5aeb2f0_invert = false;
+uniform float u_d5aeb2f0_strength : hint_range(0.0,1.0,0.01) = 0.07999999821186;
+uniform float u_d5aeb2f0_distance : hint_range(0.0,1000.0,0.001) = 0.00800000037998;
+uniform float u_d5aeb2f0_filter_width : hint_range(0.0,10.0,0.001) = 0.10000000149012;
+uniform vec3 u_d5aeb2f0_normal = vec3(0.0, 0.0, 0.0);
+uniform float u_c5fe29e8_metallic : hint_range(0.0,1.0,0.01) = 0.55000001192093;
+uniform float u_c5fe29e8_roughness : hint_range(0.0,1.0,0.01) = 0.72000002861023;
+uniform float u_c5fe29e8_ior : hint_range(1.0,100.0,0.01) = 1.5;
+uniform float u_c5fe29e8_alpha : hint_range(0.0,1.0,0.01) = 1;
+uniform vec3 u_c5fe29e8_normal = vec3(0.0, 0.0, 0.0);
+uniform float u_c5fe29e8_diffuse_roughness = 0;
+uniform float u_c5fe29e8_subsurface_weight = 0;
+uniform vec3 u_c5fe29e8_subsurface_radius = vec3(1.0, 0.20000000298023, 0.10000000149012);
+uniform float u_c5fe29e8_subsurface_scale = 0.00499999988824;
+uniform float u_c5fe29e8_subsurface_ior = 1.4;
+uniform float u_c5fe29e8_subsurface_anisotropy = 0;
+uniform float u_c5fe29e8_specular_ior_level : hint_range(0.0,1.0,0.01) = 0.5;
+uniform vec4 u_c5fe29e8_specular_tint : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+uniform float u_c5fe29e8_anisotropic = 0;
+uniform float u_c5fe29e8_anisotropic_rotation = 0;
+uniform vec3 u_c5fe29e8_tangent = vec3(0.0, 0.0, 0.0);
+uniform float u_c5fe29e8_transmission_weight : hint_range(0.0,1.0,0.01) = 0;
+uniform float u_c5fe29e8_coat_weight : hint_range(0.0,1.0,0.01) = 0;
+uniform float u_c5fe29e8_coat_roughness : hint_range(0.0,1.0,0.01) = 0.02999999932945;
+uniform float u_c5fe29e8_coat_ior : hint_range(1.0,4.0,0.01) = 1.5;
+uniform vec4 u_c5fe29e8_coat_tint : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+uniform vec3 u_c5fe29e8_coat_normal = vec3(0.0, 0.0, 0.0);
+uniform float u_c5fe29e8_sheen_weight : hint_range(0.0,1.0,0.01) = 0;
+uniform float u_c5fe29e8_sheen_roughness : hint_range(0.0,1.0,0.01) = 0.5;
+uniform vec4 u_c5fe29e8_sheen_tint : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+uniform vec4 u_c5fe29e8_emission : source_color = vec4(0.0, 0.0, 0.0, 1.0);
+uniform float u_c5fe29e8_emission_strength : hint_range(0.0,100.0,0.01) = 0;
+uniform float u_c5fe29e8_thin_film_thickness = 0;
+uniform float u_c5fe29e8_thin_film_ior = 1.33000004291534;
 #define INCLUDE_WRAPPER
 
 // INCLUDES
@@ -100,8 +100,8 @@ uniform float u_45b79a24_thin_film_ior = 1.33000004291534;
 
 // FUNCTIONS
 
-// Noise Texture: 6896e644 (GEN)
-void noise_texture_6896e644(vec3 coord, NoiseParams params, out float value, out vec4 color) {
+// Noise Texture: 62bad08b (GEN)
+void noise_texture_62bad08b(vec3 coord, NoiseParams params, out float value, out vec4 color) {
 
         vec3 p = coord * params.scale;
         if (params.distortion != 0.0) {
@@ -124,20 +124,20 @@ void noise_texture_6896e644(vec3 coord, NoiseParams params, out float value, out
         
 }
 
-// Color Ramp: 0911ccd3 (GEN)
-	vec4 color_ramp_0911ccd3(float fac) {
+// Color Ramp: 23e251d9 (GEN)
+	vec4 color_ramp_23e251d9(float fac) {
 		vec4 outcol; float outa;
-	valtorgb_lut(fac, u_0911ccd3_colormap, outcol, outa);
+	valtorgb_lut(fac, u_23e251d9_colormap, outcol, outa);
 		return outcol;
 	}
-	float alpha_ramp_0911ccd3(float fac) {
+	float alpha_ramp_23e251d9(float fac) {
 		vec4 outcol; float outa;
-	valtorgb_lut(fac, u_0911ccd3_colormap, outcol, outa);
+	valtorgb_lut(fac, u_23e251d9_colormap, outcol, outa);
 		return outa;
 	}
 
-// Noise Texture: 2b0177e6 (GEN)
-void noise_texture_2b0177e6(vec3 coord, NoiseParams params, out float value, out vec4 color) {
+// Noise Texture: 2bd8a174 (GEN)
+void noise_texture_2bd8a174(vec3 coord, NoiseParams params, out float value, out vec4 color) {
 
         vec3 p = coord * params.scale;
         if (params.distortion != 0.0) {
@@ -160,22 +160,22 @@ void noise_texture_2b0177e6(vec3 coord, NoiseParams params, out float value, out
         
 }
 
-float eval_height_dffe4fe0(EvalCtx ctx, TransformCtx svCtx) {
-	    // Noise Texture: 2b0177e6 (FRAG)
-    NoiseParams params_2b0177e6;
-    params_2b0177e6.scale = u_2b0177e6_scale;
-        params_2b0177e6.detail = u_2b0177e6_detail;
-        params_2b0177e6.roughness = u_2b0177e6_roughness;
-        params_2b0177e6.lacunarity = u_2b0177e6_lacunarity;
-        params_2b0177e6.distortion = u_2b0177e6_distortion;
-        params_2b0177e6.normalize = u_2b0177e6_normalize;
-    float value_2b0177e6;
-    vec4 color_2b0177e6;
-    noise_texture_2b0177e6(ctx.generated, params_2b0177e6, value_2b0177e6, color_2b0177e6);
-    vec4 output_2b0177e6_color = color_2b0177e6;
-    float output_2b0177e6_value = value_2b0177e6;
+float eval_height_d5aeb2f0(EvalCtx ctx, TransformCtx svCtx) {
+	    // Noise Texture: 2bd8a174 (FRAG)
+    NoiseParams params_2bd8a174;
+    params_2bd8a174.scale = u_2bd8a174_scale;
+        params_2bd8a174.detail = u_2bd8a174_detail;
+        params_2bd8a174.roughness = u_2bd8a174_roughness;
+        params_2bd8a174.lacunarity = u_2bd8a174_lacunarity;
+        params_2bd8a174.distortion = u_2bd8a174_distortion;
+        params_2bd8a174.normalize = u_2bd8a174_normalize;
+    float value_2bd8a174;
+    vec4 color_2bd8a174;
+    noise_texture_2bd8a174(ctx.generated, params_2bd8a174, value_2bd8a174, color_2bd8a174);
+    vec4 output_2bd8a174_color = color_2bd8a174;
+    float output_2bd8a174_value = value_2bd8a174;
 
-		return (output_2b0177e6_value);
+		return (output_2bd8a174_value);
 	}
 
 void vertex() {
@@ -190,173 +190,173 @@ void vertex() {
 void fragment() {
 	// SHARED VARYINGS (FRAGMENT)
 	TransformCtx svCtx = make_ctx(MODEL_MATRIX, MODEL_NORMAL_MATRIX, VIEW_MATRIX, INV_VIEW_MATRIX, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
-	// Noise Texture: 6896e644 (FRAG)
-	NoiseParams params_6896e644;
-	params_6896e644.scale = u_6896e644_scale;
-	    params_6896e644.detail = u_6896e644_detail;
-	    params_6896e644.roughness = u_6896e644_roughness;
-	    params_6896e644.lacunarity = u_6896e644_lacunarity;
-	    params_6896e644.distortion = u_6896e644_distortion;
-	    params_6896e644.normalize = u_6896e644_normalize;
-	float value_6896e644;
-	vec4 color_6896e644;
-	noise_texture_6896e644(v_generated, params_6896e644, value_6896e644, color_6896e644);
-	vec4 output_6896e644_color = color_6896e644;
-	float output_6896e644_value = value_6896e644;
-	// Color Ramp: 0911ccd3 (FRAG)
-		vec4 output_0911ccd3_color = color_ramp_0911ccd3(output_6896e644_value);
-		float output_0911ccd3_alpha = alpha_ramp_0911ccd3(output_6896e644_value);
-	// Noise Texture: 2b0177e6 (FRAG)
-	NoiseParams params_2b0177e6;
-	params_2b0177e6.scale = u_2b0177e6_scale;
-	    params_2b0177e6.detail = u_2b0177e6_detail;
-	    params_2b0177e6.roughness = u_2b0177e6_roughness;
-	    params_2b0177e6.lacunarity = u_2b0177e6_lacunarity;
-	    params_2b0177e6.distortion = u_2b0177e6_distortion;
-	    params_2b0177e6.normalize = u_2b0177e6_normalize;
-	float value_2b0177e6;
-	vec4 color_2b0177e6;
-	noise_texture_2b0177e6(v_generated, params_2b0177e6, value_2b0177e6, color_2b0177e6);
-	vec4 output_2b0177e6_color = color_2b0177e6;
-	float output_2b0177e6_value = value_2b0177e6;
-	// Bump: dffe4fe0 (FRAG)
-	float fw_dffe4fe0 = max(u_dffe4fe0_filter_width, 0.001);
-	EvalCtx ctx0_dffe4fe0;
-			ctx0_dffe4fe0.uv = UV;
-			ctx0_dffe4fe0.world_pos = sv_world_pos;
-			ctx0_dffe4fe0.world_normal = sv_world_normal;
-	ctx0_dffe4fe0.generated = v_generated;
-	EvalCtx ctxx_dffe4fe0 = ctx0_dffe4fe0;
-			ctxx_dffe4fe0.uv += dFdx(ctx0_dffe4fe0.uv) * fw_dffe4fe0;
-	ctxx_dffe4fe0.generated += dFdx(ctx0_dffe4fe0.generated) * fw_dffe4fe0;
-	EvalCtx ctxy_dffe4fe0 = ctx0_dffe4fe0;
-			ctxy_dffe4fe0.uv += dFdy(ctx0_dffe4fe0.uv) * fw_dffe4fe0;
-	ctxy_dffe4fe0.generated += dFdy(ctx0_dffe4fe0.generated) * fw_dffe4fe0;
-	float h_dffe4fe0 = eval_height_dffe4fe0(ctx0_dffe4fe0, svCtx);
-	vec2 hxy_dffe4fe0 = vec2(
-		eval_height_dffe4fe0(ctxx_dffe4fe0, svCtx),
-		eval_height_dffe4fe0(ctxy_dffe4fe0, svCtx)
+	// Noise Texture: 62bad08b (FRAG)
+	NoiseParams params_62bad08b;
+	params_62bad08b.scale = u_62bad08b_scale;
+	    params_62bad08b.detail = u_62bad08b_detail;
+	    params_62bad08b.roughness = u_62bad08b_roughness;
+	    params_62bad08b.lacunarity = u_62bad08b_lacunarity;
+	    params_62bad08b.distortion = u_62bad08b_distortion;
+	    params_62bad08b.normalize = u_62bad08b_normalize;
+	float value_62bad08b;
+	vec4 color_62bad08b;
+	noise_texture_62bad08b(v_generated, params_62bad08b, value_62bad08b, color_62bad08b);
+	vec4 output_62bad08b_color = color_62bad08b;
+	float output_62bad08b_value = value_62bad08b;
+	// Color Ramp: 23e251d9 (FRAG)
+		vec4 output_23e251d9_color = color_ramp_23e251d9(output_62bad08b_value);
+		float output_23e251d9_alpha = alpha_ramp_23e251d9(output_62bad08b_value);
+	// Noise Texture: 2bd8a174 (FRAG)
+	NoiseParams params_2bd8a174;
+	params_2bd8a174.scale = u_2bd8a174_scale;
+	    params_2bd8a174.detail = u_2bd8a174_detail;
+	    params_2bd8a174.roughness = u_2bd8a174_roughness;
+	    params_2bd8a174.lacunarity = u_2bd8a174_lacunarity;
+	    params_2bd8a174.distortion = u_2bd8a174_distortion;
+	    params_2bd8a174.normalize = u_2bd8a174_normalize;
+	float value_2bd8a174;
+	vec4 color_2bd8a174;
+	noise_texture_2bd8a174(v_generated, params_2bd8a174, value_2bd8a174, color_2bd8a174);
+	vec4 output_2bd8a174_color = color_2bd8a174;
+	float output_2bd8a174_value = value_2bd8a174;
+	// Bump: d5aeb2f0 (FRAG)
+	float fw_d5aeb2f0 = max(u_d5aeb2f0_filter_width, 0.001);
+	EvalCtx ctx0_d5aeb2f0;
+			ctx0_d5aeb2f0.uv = UV;
+			ctx0_d5aeb2f0.world_pos = sv_world_pos;
+			ctx0_d5aeb2f0.world_normal = sv_world_normal;
+	ctx0_d5aeb2f0.generated = v_generated;
+	EvalCtx ctxx_d5aeb2f0 = ctx0_d5aeb2f0;
+			ctxx_d5aeb2f0.uv += dFdx(ctx0_d5aeb2f0.uv) * fw_d5aeb2f0;
+	ctxx_d5aeb2f0.generated += dFdx(ctx0_d5aeb2f0.generated) * fw_d5aeb2f0;
+	EvalCtx ctxy_d5aeb2f0 = ctx0_d5aeb2f0;
+			ctxy_d5aeb2f0.uv += dFdy(ctx0_d5aeb2f0.uv) * fw_d5aeb2f0;
+	ctxy_d5aeb2f0.generated += dFdy(ctx0_d5aeb2f0.generated) * fw_d5aeb2f0;
+	float h_d5aeb2f0 = eval_height_d5aeb2f0(ctx0_d5aeb2f0, svCtx);
+	vec2 hxy_d5aeb2f0 = vec2(
+		eval_height_d5aeb2f0(ctxx_d5aeb2f0, svCtx),
+		eval_height_d5aeb2f0(ctxy_d5aeb2f0, svCtx)
 	);
-	vec3 tmpN_dffe4fe0 = node_bump(
-		u_dffe4fe0_strength,
-		u_dffe4fe0_distance * 10.0,
-		fw_dffe4fe0,
-		h_dffe4fe0,
+	vec3 tmpN_d5aeb2f0 = node_bump(
+		u_d5aeb2f0_strength,
+		u_d5aeb2f0_distance * 10.0,
+		fw_d5aeb2f0,
+		h_d5aeb2f0,
 		sv_world_normal,
-		hxy_dffe4fe0,
-		(u_dffe4fe0_invert ? -1.0 : 1.0),
+		hxy_d5aeb2f0,
+		(u_d5aeb2f0_invert ? -1.0 : 1.0),
 		FRONT_FACING,
 		sv_world_pos);
-	vec3 output_dffe4fe0_normal = world_to_view_normal_ctx(tmpN_dffe4fe0, svCtx);
-	// Principled BSDF: 45b79a24
-	Material output_45b79a24_bsdf = bsdf_mini(
-	output_0911ccd3_color, 
-	u_45b79a24_metallic, 
-	u_45b79a24_roughness, 
-	u_45b79a24_ior, 
-	u_45b79a24_alpha, 
+	vec3 output_d5aeb2f0_normal = world_to_view_normal_ctx(tmpN_d5aeb2f0, svCtx);
+	// Principled BSDF: c5fe29e8
+	Material output_c5fe29e8_bsdf = bsdf_mini(
+	output_23e251d9_color, 
+	u_c5fe29e8_metallic, 
+	u_c5fe29e8_roughness, 
+	u_c5fe29e8_ior, 
+	u_c5fe29e8_alpha, 
 	NORMAL, 
 	normalize(VIEW), 
 	1.0, 
-	u_45b79a24_specular_ior_level, 
-	u_45b79a24_specular_tint, 
-	u_45b79a24_transmission_weight, 
-	u_45b79a24_coat_weight, 
-	u_45b79a24_coat_roughness, 
-	u_45b79a24_coat_ior, 
-	u_45b79a24_coat_tint, 
+	u_c5fe29e8_specular_ior_level, 
+	u_c5fe29e8_specular_tint, 
+	u_c5fe29e8_transmission_weight, 
+	u_c5fe29e8_coat_weight, 
+	u_c5fe29e8_coat_roughness, 
+	u_c5fe29e8_coat_ior, 
+	u_c5fe29e8_coat_tint, 
 	NORMAL, 
-	u_45b79a24_sheen_weight, 
-	u_45b79a24_sheen_roughness, 
-	u_45b79a24_sheen_tint, 
-	u_45b79a24_emission, 
-	u_45b79a24_emission_strength, 
+	u_c5fe29e8_sheen_weight, 
+	u_c5fe29e8_sheen_roughness, 
+	u_c5fe29e8_sheen_tint, 
+	u_c5fe29e8_emission, 
+	u_c5fe29e8_emission_strength, 
 	true, 
 	SCREEN_UV
 	);
-	// Material Output: d20464e1
-	Material mat_d20464e1 = output_45b79a24_bsdf;
-	ALBEDO   = mat_d20464e1.albedo;
-	ROUGHNESS = mat_d20464e1.roughness;
-	METALLIC = mat_d20464e1.metallic;
+	// Material Output: 1f88991c
+	Material mat_1f88991c = output_c5fe29e8_bsdf;
+	ALBEDO   = mat_1f88991c.albedo;
+	ROUGHNESS = mat_1f88991c.roughness;
+	METALLIC = mat_1f88991c.metallic;
 	#ifdef ALPHA_TRANSFER
-		ALPHA = mat_d20464e1.alpha;
+		ALPHA = mat_1f88991c.alpha;
 	#endif
-	NORMAL = mat_d20464e1.normal;
-	SPECULAR = mat_d20464e1.specular_level;
-	EMISSION = mat_d20464e1.emission;
-	CLEARCOAT = mat_d20464e1.coat_weight;
-	CLEARCOAT_ROUGHNESS = mat_d20464e1.coat_roughness;
+	NORMAL = mat_1f88991c.normal;
+	SPECULAR = mat_1f88991c.specular_level;
+	EMISSION = mat_1f88991c.emission;
+	CLEARCOAT = mat_1f88991c.coat_weight;
+	CLEARCOAT_ROUGHNESS = mat_1f88991c.coat_roughness;
 }
 "
 
-[sub_resource type="Gradient" id="Gradient_bw7x0"]
+[sub_resource type="Gradient" id="Gradient_fdc46"]
 offsets = PackedFloat32Array(0, 0.2, 0.55, 0.82, 1)
 colors = PackedColorArray(0, 0, 0, 1, 0.039546244, 0.045186233, 0.042311423, 1, 0.10946175, 0.11953848, 0.10946175, 1, 0.082282715, 0.054480292, 0.03820438, 1, 1, 1, 1, 1)
 
-[sub_resource type="GradientTexture2D" id="GradientTexture2D_fdc46"]
-gradient = SubResource("Gradient_bw7x0")
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_oxikn"]
+gradient = SubResource("Gradient_fdc46")
 width = 257
 
 [resource]
 render_priority = 0
 shader = SubResource("Shader_bw7x0")
-shader_parameter/u_6896e644_dimensions = 2
-shader_parameter/u_6896e644_fractal_type = 3
-shader_parameter/u_6896e644_normalize = true
-shader_parameter/u_6896e644_w = 0.0
-shader_parameter/u_6896e644_scale = 13.0
-shader_parameter/u_6896e644_detail = 5.0
-shader_parameter/u_6896e644_roughness = 0.7
-shader_parameter/u_6896e644_lacunarity = 2.0
-shader_parameter/u_6896e644_offset = 0.0
-shader_parameter/u_6896e644_gain = 0.5
-shader_parameter/u_6896e644_distortion = 0.0
-shader_parameter/u_0911ccd3_opt_mode = 1
-shader_parameter/u_0911ccd3_colormap = SubResource("GradientTexture2D_fdc46")
-shader_parameter/u_2b0177e6_dimensions = 2
-shader_parameter/u_2b0177e6_fractal_type = 3
-shader_parameter/u_2b0177e6_normalize = true
-shader_parameter/u_2b0177e6_w = 0.0
-shader_parameter/u_2b0177e6_scale = 180.0
-shader_parameter/u_2b0177e6_detail = 2.0
-shader_parameter/u_2b0177e6_roughness = 0.7
-shader_parameter/u_2b0177e6_lacunarity = 2.0
-shader_parameter/u_2b0177e6_offset = 0.0
-shader_parameter/u_2b0177e6_gain = 0.5
-shader_parameter/u_2b0177e6_distortion = 0.0
-shader_parameter/u_dffe4fe0_invert = false
-shader_parameter/u_dffe4fe0_strength = 0.08
-shader_parameter/u_dffe4fe0_distance = 0.008
-shader_parameter/u_dffe4fe0_filter_width = 0.1
-shader_parameter/u_dffe4fe0_normal = Vector3(0, 0, 0)
-shader_parameter/u_45b79a24_metallic = 0.55
-shader_parameter/u_45b79a24_roughness = 0.72
-shader_parameter/u_45b79a24_ior = 1.5
-shader_parameter/u_45b79a24_alpha = 1.0
-shader_parameter/u_45b79a24_normal = Vector3(0, 0, 0)
-shader_parameter/u_45b79a24_diffuse_roughness = 0.0
-shader_parameter/u_45b79a24_subsurface_weight = 0.0
-shader_parameter/u_45b79a24_subsurface_radius = Vector3(1, 0.2, 0.1)
-shader_parameter/u_45b79a24_subsurface_scale = 0.005
-shader_parameter/u_45b79a24_subsurface_ior = 1.4
-shader_parameter/u_45b79a24_subsurface_anisotropy = 0.0
-shader_parameter/u_45b79a24_specular_ior_level = 0.5
-shader_parameter/u_45b79a24_specular_tint = Color(1, 1, 1, 1)
-shader_parameter/u_45b79a24_anisotropic = 0.0
-shader_parameter/u_45b79a24_anisotropic_rotation = 0.0
-shader_parameter/u_45b79a24_tangent = Vector3(0, 0, 0)
-shader_parameter/u_45b79a24_transmission_weight = 0.0
-shader_parameter/u_45b79a24_coat_weight = 0.0
-shader_parameter/u_45b79a24_coat_roughness = 0.03
-shader_parameter/u_45b79a24_coat_ior = 1.5
-shader_parameter/u_45b79a24_coat_tint = Color(1, 1, 1, 1)
-shader_parameter/u_45b79a24_coat_normal = Vector3(0, 0, 0)
-shader_parameter/u_45b79a24_sheen_weight = 0.0
-shader_parameter/u_45b79a24_sheen_roughness = 0.5
-shader_parameter/u_45b79a24_sheen_tint = Color(1, 1, 1, 1)
-shader_parameter/u_45b79a24_emission = Color(0, 0, 0, 1)
-shader_parameter/u_45b79a24_emission_strength = 0.0
-shader_parameter/u_45b79a24_thin_film_thickness = 0.0
-shader_parameter/u_45b79a24_thin_film_ior = 1.33
+shader_parameter/u_62bad08b_dimensions = 2
+shader_parameter/u_62bad08b_fractal_type = 3
+shader_parameter/u_62bad08b_normalize = true
+shader_parameter/u_62bad08b_w = 0.0
+shader_parameter/u_62bad08b_scale = 13.0
+shader_parameter/u_62bad08b_detail = 5.0
+shader_parameter/u_62bad08b_roughness = 0.7
+shader_parameter/u_62bad08b_lacunarity = 2.0
+shader_parameter/u_62bad08b_offset = 0.0
+shader_parameter/u_62bad08b_gain = 0.5
+shader_parameter/u_62bad08b_distortion = 0.0
+shader_parameter/u_23e251d9_opt_mode = 1
+shader_parameter/u_23e251d9_colormap = SubResource("GradientTexture2D_oxikn")
+shader_parameter/u_2bd8a174_dimensions = 2
+shader_parameter/u_2bd8a174_fractal_type = 3
+shader_parameter/u_2bd8a174_normalize = true
+shader_parameter/u_2bd8a174_w = 0.0
+shader_parameter/u_2bd8a174_scale = 180.0
+shader_parameter/u_2bd8a174_detail = 2.0
+shader_parameter/u_2bd8a174_roughness = 0.7
+shader_parameter/u_2bd8a174_lacunarity = 2.0
+shader_parameter/u_2bd8a174_offset = 0.0
+shader_parameter/u_2bd8a174_gain = 0.5
+shader_parameter/u_2bd8a174_distortion = 0.0
+shader_parameter/u_d5aeb2f0_invert = false
+shader_parameter/u_d5aeb2f0_strength = 0.08
+shader_parameter/u_d5aeb2f0_distance = 0.008
+shader_parameter/u_d5aeb2f0_filter_width = 0.1
+shader_parameter/u_d5aeb2f0_normal = Vector3(0, 0, 0)
+shader_parameter/u_c5fe29e8_metallic = 0.55
+shader_parameter/u_c5fe29e8_roughness = 0.72
+shader_parameter/u_c5fe29e8_ior = 1.5
+shader_parameter/u_c5fe29e8_alpha = 1.0
+shader_parameter/u_c5fe29e8_normal = Vector3(0, 0, 0)
+shader_parameter/u_c5fe29e8_diffuse_roughness = 0.0
+shader_parameter/u_c5fe29e8_subsurface_weight = 0.0
+shader_parameter/u_c5fe29e8_subsurface_radius = Vector3(1, 0.2, 0.1)
+shader_parameter/u_c5fe29e8_subsurface_scale = 0.005
+shader_parameter/u_c5fe29e8_subsurface_ior = 1.4
+shader_parameter/u_c5fe29e8_subsurface_anisotropy = 0.0
+shader_parameter/u_c5fe29e8_specular_ior_level = 0.5
+shader_parameter/u_c5fe29e8_specular_tint = Color(1, 1, 1, 1)
+shader_parameter/u_c5fe29e8_anisotropic = 0.0
+shader_parameter/u_c5fe29e8_anisotropic_rotation = 0.0
+shader_parameter/u_c5fe29e8_tangent = Vector3(0, 0, 0)
+shader_parameter/u_c5fe29e8_transmission_weight = 0.0
+shader_parameter/u_c5fe29e8_coat_weight = 0.0
+shader_parameter/u_c5fe29e8_coat_roughness = 0.03
+shader_parameter/u_c5fe29e8_coat_ior = 1.5
+shader_parameter/u_c5fe29e8_coat_tint = Color(1, 1, 1, 1)
+shader_parameter/u_c5fe29e8_coat_normal = Vector3(0, 0, 0)
+shader_parameter/u_c5fe29e8_sheen_weight = 0.0
+shader_parameter/u_c5fe29e8_sheen_roughness = 0.5
+shader_parameter/u_c5fe29e8_sheen_tint = Color(1, 1, 1, 1)
+shader_parameter/u_c5fe29e8_emission = Color(0, 0, 0, 1)
+shader_parameter/u_c5fe29e8_emission_strength = 0.0
+shader_parameter/u_c5fe29e8_thin_film_thickness = 0.0
+shader_parameter/u_c5fe29e8_thin_film_ior = 1.33
 shader_parameter/u_do_multiscatter = true

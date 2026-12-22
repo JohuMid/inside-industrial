@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://rl3o2hrixwwj"
-path="res://.godot/imported/Industrial_Hall_06_Baked_Material.glb-b9c38817fc7f5abe720bc0bcdd49cfb4.scn"
+uid="uid://d2stc0hqr6fpu"
+path="res://.godot/imported/Industrial_Hall.glb-9bca155127adeb3c33dec23c4d732896.scn"
 
 [deps]
 
-source_file="res://Assets/Environment/IndustrialHall/Industrial_Hall_06_Baked_Material.glb"
-dest_files=["res://.godot/imported/Industrial_Hall_06_Baked_Material.glb-b9c38817fc7f5abe720bc0bcdd49cfb4.scn"]
+source_file="res://Assets/Environment/IndustrialHall/Industrial_Hall.glb"
+dest_files=["res://.godot/imported/Industrial_Hall.glb-9bca155127adeb3c33dec23c4d732896.scn"]
 
 [params]
 
@@ -39,13 +39,7 @@ import_script/path=""
 materials/extract=0
 materials/extract_format=0
 materials/extract_path=""
-_subresources={
-"nodes": {
-"PATH:Fog_Volume": {
-"import/skip_import": true
-}
-}
-}
+_subresources={}
 gltf/naming_version=2
 gltf/embedded_image_handling=1
 gltf/texture_map_mode=1
