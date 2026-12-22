@@ -1,19 +1,20 @@
 @tool
 extends Node3D
 
-@export var fog_color := Color("1d2326")
+@export var fog_color := Color("697e8aff")
 @export var fog_begin := 22.0
 @export var fog_end := 50.0
-@export var fog_amount := 0.9
-@export var lamp_energy := 40.0
-@export var window_light := 25.0
+@export var fog_amount := 0.2
+# 物理光照单位下以流明(lm)为准，light_energy 会被忽略；这里 exported 值即流明
+@export var lamp_energy := 2500.0
+@export var window_light := 1200.0
 
 func _ready() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = fog_color
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("7f9094")
+	env.ambient_light_color = Color("798F9C")
 	env.ambient_light_energy = 0.35
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.fog_enabled = true
@@ -40,11 +41,14 @@ func _ready() -> void:
 			l.spot_attenuation = 2.0
 		if n.begins_with("Area_Window"):
 			l.light_energy = window_light
+			l.light_intensity_lumens = window_light
 		elif n.begins_with("Area_Lamp"):
 			l.light_energy = lamp_energy
-			l.light_volumetric_fog_energy = 5.0
+			l.light_intensity_lumens = lamp_energy
+			l.light_volumetric_fog_energy = 1.0
 		else:
 			l.light_energy = 3.0
+			l.light_intensity_lumens = 300.0
 
 	for g: MeshInstance3D in find_children("Window_Glass*", "MeshInstance3D", true, false):
 		var glass := StandardMaterial3D.new()
@@ -68,22 +72,29 @@ func _ready() -> void:
 	add_child(o)
 
 	# 底部压黑
-	var sh := Shader.new()
-	sh.code = "shader_type canvas_item;\nvoid fragment(){ COLOR = vec4(0.0, 0.0, 0.0, smoothstep(0.76, 1.0, UV.y) * 0.85); }"
-	var mat := ShaderMaterial.new()
-	mat.shader = sh
-	var r := ColorRect.new()
-	r.material = mat
-	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var layer := CanvasLayer.new()
-	layer.add_child(r)
-	add_child(layer)
-	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	#var sh := Shader.new()
+	#sh.code = "shader_type canvas_item;\nvoid fragment(){ COLOR = vec4(0.0, 0.0, 0.0, smoothstep(0.76, 1.0, UV.y) * 0.85); }"
+	#var mat := ShaderMaterial.new()
+	#mat.shader = sh
+	#var r := ColorRect.new()
+	#r.material = mat
+	#r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	#var layer := CanvasLayer.new()
+	#layer.add_child(r)
+	#add_child(layer)
+	#r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	# 灯光点在灯泡模型内部：关掉包住它的小模型的投影，否则光被挡住
+	# 灯光点在灯泡/灯罩内部：关掉包住它的小模型的投影，否则光被挡住。
+	# glTF 不导出 mesh 的阴影开关，重导 glb 后灯罩 cast_shadow 会恢复 ON，
+	# 因此必须在运行时按「光源到包围盒的距离」重新关掉。
+	# 不能用 has_point：光源常位于灯罩 AABB 下沿之外（如 Area_Lamp_01
+	# 光源 z=7.65、灯罩底 z=7.76），会漏判导致灯被闷住。
 	var meshes := find_children("*", "MeshInstance3D", true, false)
 	for l: SpotLight3D in find_children("Area_Lamp*", "SpotLight3D", true, false):
+		var lp := l.global_position
 		for mi: MeshInstance3D in meshes:
 			var box := mi.global_transform * mi.get_aabb()
-			if box.get_longest_axis_size() < 1.0 and box.has_point(l.global_position):
+			if box.get_longest_axis_size() > 1.2:
+				continue
+			if box.grow(0.6).has_point(lp):
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
