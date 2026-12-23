@@ -11,14 +11,15 @@
 [ext_resource type="Material" uid="uid://ii0bc2xghuen" path="res://Assets/Environment/IndustrialHall/Material/M_Wood_Plank.tres" id="5_7gfql"]
 [ext_resource type="Material" uid="uid://cq8s772r7ta37" path="res://Assets/Environment/IndustrialHall/Material/M_Steel_Rust.tres" id="5_41wdw"]
 [ext_resource type="Material" uid="uid://i863bn6vytkb" path="res://Assets/Environment/IndustrialHall/Material/M_Glass_Industrial.tres" id="9_5rvog"]
+[ext_resource type="Script" uid="uid://dfa2s51kkvfwk" path="res://Scripts/Environment/rain.gd" id="12_pqjxk"]
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5rvog"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_pqjxk"]
 transparency = 1
 cull_mode = 2
 albedo_color = Color(0.55, 0.65, 0.7, 0.15)
 roughness = 0.16
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_pqjxk"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_qbvfy"]
 transparency = 1
 cull_mode = 2
 albedo_color = Color(0.55, 0.65, 0.7, 0.15)
@@ -34,216 +35,190 @@ fog_amount = 0.4
 
 [node name="Industrial_Hall" parent="." unique_id=2091357646 instance=ExtResource("1_ylqvr")]
 
-[node name="Air_Tank_002" parent="Industrial_Hall" index="0" unique_id=312545354]
-instance_shader_parameters/bbox_max = Vector3(1.4999992, 1, 1.5000005)
-instance_shader_parameters/bbox_min = Vector3(-1.5000008, -2.9484591, -1.5)
+[node name="Air_Tank_002" parent="Industrial_Hall" index="0" unique_id=7222617]
 surface_material_override/0 = ExtResource("2_k6gwb")
 
-[node name="Area_Lamp_01" parent="Industrial_Hall" index="1" unique_id=248781664]
+[node name="Area_Lamp_01" parent="Industrial_Hall" index="1" unique_id=1565702489]
 light_intensity_lumens = 2500.0
 light_energy = 2500.0
 shadow_enabled = true
 spot_range = 45.0
 
-[node name="Area_Lamp_01_002" parent="Industrial_Hall" index="2" unique_id=2048590949]
+[node name="Area_Lamp_01_002" parent="Industrial_Hall" index="2" unique_id=2085425415]
 light_intensity_lumens = 2500.0
 light_energy = 2500.0
 shadow_enabled = true
 spot_range = 45.0
 
-[node name="Area_Lamp_01_003" parent="Industrial_Hall" index="3" unique_id=1276914842]
+[node name="Area_Lamp_01_003" parent="Industrial_Hall" index="3" unique_id=1204187385]
 light_intensity_lumens = 2500.0
 light_energy = 2500.0
 shadow_enabled = true
 spot_range = 45.0
 
-[node name="Area_Lamp_02" parent="Industrial_Hall" index="4" unique_id=2122681756]
+[node name="Area_Lamp_02" parent="Industrial_Hall" index="4" unique_id=22337726]
 light_intensity_lumens = 2500.0
 light_energy = 2500.0
 shadow_enabled = true
 spot_range = 45.0
 
-[node name="Area_Window_01" parent="Industrial_Hall" index="5" unique_id=2116419831]
+[node name="Area_Window_01" parent="Industrial_Hall" index="5" unique_id=1880990825]
 light_intensity_lumens = 1200.0
 light_energy = 1200.0
 light_volumetric_fog_energy = 0.0
 shadow_enabled = true
 spot_range = 45.0
 
-[node name="Area_Window_02" parent="Industrial_Hall" index="6" unique_id=1917834027]
+[node name="Area_Window_02" parent="Industrial_Hall" index="6" unique_id=549227747]
 light_intensity_lumens = 1200.0
 light_energy = 1200.0
 light_volumetric_fog_energy = 0.0
 shadow_enabled = true
 spot_range = 45.0
 
-[node name="Backhouse_002" parent="Industrial_Hall" index="8" unique_id=949037711]
-transform = Transform3D(0, 0, -6.5, 0, 1.1876476, 0, 0.738617, 0, 0, -55.41179, 10.294756, 26.627384)
-surface_material_override/0 = ExtResource("3_5jcbk")
-
-[node name="Debris_Stone_02_001" parent="Industrial_Hall" index="17" unique_id=1192377266]
-instance_shader_parameters/bbox_max = Vector3(0.12309176, 0.13480918, 0.21918331)
-instance_shader_parameters/bbox_min = Vector3(-0.70201707, -0.22474204, -0.11)
+[node name="Debris_Stone_02_001" parent="Industrial_Hall" index="17" unique_id=1972070380]
 surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Debris_Stone_02_002" parent="Industrial_Hall" index="18" unique_id=393259141]
-instance_shader_parameters/bbox_max = Vector3(0.015235007, 0.1348092, 0.21918331)
-instance_shader_parameters/bbox_min = Vector3(-0.50418115, -0.1, -0.11)
+[node name="Debris_Stone_02_002" parent="Industrial_Hall" index="18" unique_id=1231458476]
 surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Debris_Stone_02_006" parent="Industrial_Hall" index="19" unique_id=934953417]
-instance_shader_parameters/bbox_max = Vector3(0.6659204, 0.1801998, 1.4961917)
-instance_shader_parameters/bbox_min = Vector3(-0.70201707, -0.22474205, -0.11000191)
+[node name="Debris_Stone_02_006" parent="Industrial_Hall" index="19" unique_id=1636574335]
 surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Electrical_Box_01" parent="Industrial_Hall" index="20" unique_id=1506218281]
-instance_shader_parameters/bbox_max = Vector3(0.55, 0.35, 0.125)
-instance_shader_parameters/bbox_min = Vector3(-0.55, -0.35, -0.125)
+[node name="Electrical_Box_01" parent="Industrial_Hall" index="20" unique_id=1029084891]
 surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Fence" parent="Industrial_Hall" index="22" unique_id=407826639]
+[node name="Fence" parent="Industrial_Hall" index="22" unique_id=1025614849]
 surface_material_override/0 = ExtResource("5_7gfql")
 
-[node name="Floor1" parent="Industrial_Hall" index="23" unique_id=1535636466]
+[node name="Floor1" parent="Industrial_Hall" index="23" unique_id=234919649]
 surface_material_override/0 = ExtResource("5_7gfql")
 
-[node name="Floor2" parent="Industrial_Hall" index="24" unique_id=1718409890]
+[node name="Floor2" parent="Industrial_Hall" index="24" unique_id=707413178]
 surface_material_override/0 = ExtResource("5_7gfql")
 
-[node name="Floor3" parent="Industrial_Hall" index="25" unique_id=1393585419]
+[node name="Floor3" parent="Industrial_Hall" index="25" unique_id=412210477]
 surface_material_override/0 = ExtResource("2_gvhkm")
 
-[node name="Floor_Main" parent="Industrial_Hall" index="26" unique_id=557017247]
+[node name="Floor_Main" parent="Industrial_Hall" index="26" unique_id=435673907]
 surface_material_override/0 = ExtResource("2_gvhkm")
 
-[node name="Flywheel_Hub_002" parent="Industrial_Hall" index="28" unique_id=30059358]
-instance_shader_parameters/bbox_max = Vector3(1.27, 0.28255996, 1.27)
-instance_shader_parameters/bbox_min = Vector3(-1.27, -0.16744003, -1.27)
+[node name="Flywheel_Hub_002" parent="Industrial_Hall" index="28" unique_id=1540670234]
 surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Gearbox_Pulley" parent="Industrial_Hall" index="29" unique_id=1582982771]
-instance_shader_parameters/bbox_max = Vector3(0.65000004, 0.6749999, 0.65000004)
-instance_shader_parameters/bbox_min = Vector3(-0.65000004, -0.1, -0.65000004)
+[node name="Gearbox_Pulley" parent="Industrial_Hall" index="29" unique_id=541921632]
 surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Gearbox_Shaft_002" parent="Industrial_Hall" index="30" unique_id=865675288]
-instance_shader_parameters/bbox_max = Vector3(5.228876, 2.4478297, 2.2499995)
-instance_shader_parameters/bbox_min = Vector3(-5.5562763, -0.125, -2.5842242)
+[node name="Gearbox_Shaft_002" parent="Industrial_Hall" index="30" unique_id=1853133956]
 surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Generator" parent="Industrial_Hall" index="31" unique_id=1201181392]
+[node name="Generator" parent="Industrial_Hall" index="31" unique_id=1277293729]
 surface_material_override/0 = ExtResource("5_41wdw")
 surface_material_override/1 = ExtResource("5_41wdw")
 
-[node name="Generator_WheelMesh" parent="Industrial_Hall" index="32" unique_id=833702907]
+[node name="Generator_WheelMesh" parent="Industrial_Hall" index="32" unique_id=1366293165]
 surface_material_override/0 = ExtResource("5_41wdw")
 
-[node name="Lamp_Light" parent="Industrial_Hall" index="37" unique_id=484732145]
+[node name="Lamp_Light" parent="Industrial_Hall" index="37" unique_id=848449826]
 cast_shadow = 0
 
-[node name="Lamp_Light_001" parent="Industrial_Hall" index="38" unique_id=1082275299]
+[node name="Lamp_Light_001" parent="Industrial_Hall" index="38" unique_id=960476756]
 cast_shadow = 0
 
-[node name="Lamp_Light_002" parent="Industrial_Hall" index="39" unique_id=1405460017]
+[node name="Lamp_Light_002" parent="Industrial_Hall" index="39" unique_id=1495552523]
 cast_shadow = 0
 
-[node name="Lamp_Shade" parent="Industrial_Hall" index="40" unique_id=225837007]
+[node name="Lamp_Shade" parent="Industrial_Hall" index="40" unique_id=780382169]
 cast_shadow = 0
 
-[node name="Lamp_Shade_001" parent="Industrial_Hall" index="41" unique_id=529075701]
+[node name="Lamp_Shade_001" parent="Industrial_Hall" index="41" unique_id=1533990616]
 cast_shadow = 0
 
-[node name="Lamp_Shade_002" parent="Industrial_Hall" index="42" unique_id=1311558779]
+[node name="Lamp_Shade_002" parent="Industrial_Hall" index="42" unique_id=2104774751]
 cast_shadow = 0
 
-[node name="Light" parent="Industrial_Hall" index="46" unique_id=414329939]
+[node name="Light" parent="Industrial_Hall" index="46" unique_id=629868620]
 cast_shadow = 0
 
-[node name="Pipe_Flange_01" parent="Industrial_Hall" index="51" unique_id=37194149]
-instance_shader_parameters/bbox_max = Vector3(0.05894816, 6.01301, 1.0510274)
-instance_shader_parameters/bbox_min = Vector3(-0.74125975, -0.25446436, -0.37500024)
+[node name="Pipe_Flange_01" parent="Industrial_Hall" index="51" unique_id=1158057335]
 surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Pipe_Support_01_003" parent="Industrial_Hall" index="54" unique_id=854884388]
-instance_shader_parameters/bbox_max = Vector3(0.10378975, 2.6721406, 2.7840858)
-instance_shader_parameters/bbox_min = Vector3(-0.37664884, -0.4, -0.30950537)
+[node name="Pipe_Support_01_003" parent="Industrial_Hall" index="54" unique_id=1352952570]
 surface_material_override/0 = ExtResource("3_k6gwb")
 
-[node name="Railing_012" parent="Industrial_Hall" index="55" unique_id=420789534]
+[node name="Railing_012" parent="Industrial_Hall" index="55" unique_id=543612349]
 surface_material_override/0 = ExtResource("5_7gfql")
 
-[node name="Railingback" parent="Industrial_Hall" index="56" unique_id=1623375426]
+[node name="Railingback" parent="Industrial_Hall" index="56" unique_id=1481576065]
 surface_material_override/0 = ExtResource("5_7gfql")
 
-[node name="Ramp" parent="Industrial_Hall" index="57" unique_id=1007355076]
+[node name="Ramp" parent="Industrial_Hall" index="57" unique_id=2029229772]
 surface_material_override/0 = ExtResource("2_gvhkm")
 
-[node name="Roof_Broken_02" parent="Industrial_Hall" index="59" unique_id=469635206]
+[node name="Roof_Broken_02" parent="Industrial_Hall" index="59" unique_id=426979017]
 surface_material_override/0 = ExtResource("5_7gfql")
 
-[node name="Roof_Broken_03_003" parent="Industrial_Hall" index="61" unique_id=669190874]
+[node name="Roof_Broken_03_001" parent="Industrial_Hall" index="60" unique_id=1344044397]
+surface_material_override/1 = ExtResource("5_7gfql")
+
+[node name="Roof_Broken_03_003" parent="Industrial_Hall" index="61" unique_id=330932815]
 surface_material_override/0 = ExtResource("5_7gfql")
 
-[node name="Roof_Broken_03_1" parent="Industrial_Hall" index="62" unique_id=1419127061]
+[node name="Roof_Broken_04_007" parent="Industrial_Hall" index="64" unique_id=1637194435]
 surface_material_override/0 = ExtResource("5_7gfql")
 
-[node name="Roof_Broken_04_007" parent="Industrial_Hall" index="65" unique_id=2140847204]
+[node name="Roof_Broken_04_012" parent="Industrial_Hall" index="65" unique_id=990451855]
 surface_material_override/0 = ExtResource("5_7gfql")
 
-[node name="Roof_Broken_04_012" parent="Industrial_Hall" index="66" unique_id=1976144564]
-surface_material_override/0 = ExtResource("5_7gfql")
-
-[node name="Shed_001" parent="Industrial_Hall" index="69" unique_id=613345742]
+[node name="Shed_001" parent="Industrial_Hall" index="68" unique_id=414690134]
 surface_material_override/0 = ExtResource("3_5jcbk")
 
-[node name="Tank_Base_Plate" parent="Industrial_Hall" index="74" unique_id=1106613127]
+[node name="Tank_Base_Plate" parent="Industrial_Hall" index="73" unique_id=1592843034]
 surface_material_override/0 = ExtResource("5_41wdw")
 
-[node name="Tank_Body" parent="Industrial_Hall" index="75" unique_id=827213547]
-instance_shader_parameters/bbox_max = Vector3(1.8000004, 1.8485651, 1.7999994)
-instance_shader_parameters/bbox_min = Vector3(-1.8, -5.75, -1.8000005)
+[node name="Tank_Body" parent="Industrial_Hall" index="74" unique_id=2083993574]
 surface_material_override/0 = ExtResource("2_k6gwb")
 
-[node name="Tank_Ring_Lower" parent="Industrial_Hall" index="76" unique_id=1766277643]
+[node name="Tank_Ring_Lower" parent="Industrial_Hall" index="75" unique_id=500475741]
 surface_material_override/0 = ExtResource("5_41wdw")
 
-[node name="Tank_Ring_Upper" parent="Industrial_Hall" index="77" unique_id=592440016]
+[node name="Tank_Ring_Upper" parent="Industrial_Hall" index="76" unique_id=1297488302]
 surface_material_override/0 = ExtResource("5_41wdw")
 
-[node name="Wall_Back_01" parent="Industrial_Hall" index="79" unique_id=645645985]
+[node name="Wall_Back_01" parent="Industrial_Hall" index="78" unique_id=1343742581]
 surface_material_override/0 = ExtResource("3_5jcbk")
 
-[node name="Wall_Patch" parent="Industrial_Hall" index="80" unique_id=1301711213]
+[node name="Wall_Patch" parent="Industrial_Hall" index="79" unique_id=1597435034]
 surface_material_override/0 = ExtResource("5_7gfql")
 
-[node name="Window_Frame_001" parent="Industrial_Hall" index="82" unique_id=862188440]
+[node name="Window_Frame_001" parent="Industrial_Hall" index="81" unique_id=1597734568]
 surface_material_override/0 = ExtResource("3_5jcbk")
 
-[node name="Window_Frame_015" parent="Industrial_Hall" index="83" unique_id=685679683]
+[node name="Window_Frame_015" parent="Industrial_Hall" index="82" unique_id=1712605175]
 surface_material_override/0 = ExtResource("3_5jcbk")
 
-[node name="Window_Glass_Left" parent="Industrial_Hall" index="84" unique_id=472798848]
-material_override = SubResource("StandardMaterial3D_5rvog")
+[node name="Window_Glass_Left" parent="Industrial_Hall" index="83" unique_id=1387231574]
+material_override = SubResource("StandardMaterial3D_pqjxk")
 cast_shadow = 0
 
-[node name="Window_Glass_Right" parent="Industrial_Hall" index="85" unique_id=1585694541]
-material_override = SubResource("StandardMaterial3D_pqjxk")
+[node name="Window_Glass_Right" parent="Industrial_Hall" index="84" unique_id=1370099629]
+material_override = SubResource("StandardMaterial3D_qbvfy")
 cast_shadow = 0
 surface_material_override/0 = ExtResource("9_5rvog")
 
-[node name="Wooden_Floor2" parent="Industrial_Hall" index="86" unique_id=1006829674]
+[node name="Wooden_Floor2" parent="Industrial_Hall" index="85" unique_id=1986451009]
 surface_material_override/0 = ExtResource("5_7gfql")
 
-[node name="Wooden_Floor3" parent="Industrial_Hall" index="87" unique_id=943087644]
+[node name="Wooden_Floor3" parent="Industrial_Hall" index="86" unique_id=1992255440]
 surface_material_override/0 = ExtResource("5_7gfql")
 
-[node name="Wooden_Floor4" parent="Industrial_Hall" index="88" unique_id=784906671]
+[node name="Wooden_Floor4" parent="Industrial_Hall" index="87" unique_id=611639063]
 surface_material_override/0 = ExtResource("5_7gfql")
 
-[node name="Wooden_Support" parent="Industrial_Hall" index="89" unique_id=1732328939]
+[node name="Wooden_Support" parent="Industrial_Hall" index="88" unique_id=1884856142]
 surface_material_override/0 = ExtResource("5_7gfql")
 
-[node name="面光" parent="Industrial_Hall" index="92" unique_id=1890426386]
+[node name="面光" parent="Industrial_Hall" index="91" unique_id=1666593734]
 light_intensity_lumens = 300.0
 light_energy = 3.0
 light_volumetric_fog_energy = 0.0
@@ -270,5 +245,19 @@ fov = 42.0
 
 [node name="LeverStandPoint" type="Marker3D" parent="Markers" unique_id=525888815]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.05, 0, -9.005)
+
+[node name="Environment" type="Node3D" parent="." unique_id=1410658218]
+
+[node name="RoofBlock_Main" type="GPUParticlesCollisionBox3D" parent="Environment" unique_id=1730102219]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3713379, 17.3, -11.258789)
+size = Vector3(55.257324, 1.2, 46.51758)
+
+[node name="RoofBlock_West" type="GPUParticlesCollisionBox3D" parent="Environment" unique_id=327114909]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -54.630615, 12.523634, -11)
+size = Vector3(34.73877, 1.2, 46)
+
+[node name="Rain" type="GPUParticles3D" parent="." unique_id=123115392]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.6821136, 41.734886, 0)
+script = ExtResource("12_pqjxk")
 
 [editable path="Industrial_Hall"]
