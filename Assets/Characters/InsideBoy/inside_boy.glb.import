@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dpo2aydo3ertk"
-path="res://.godot/imported/inside_boy_manual_rig_animated.glb-83438c040187eaff11423d3f93a8585c.scn"
+uid="uid://gswi5p7nbg4x"
+path="res://.godot/imported/inside_boy.glb-beac58276f61ca3df2d3a1f963fdb650.scn"
 
 [deps]
 
-source_file="res://Assets/Characters/InsideBoy/inside_boy_manual_rig_animated.glb"
-dest_files=["res://.godot/imported/inside_boy_manual_rig_animated.glb-83438c040187eaff11423d3f93a8585c.scn"]
+source_file="res://Assets/Characters/InsideBoy/inside_boy.glb"
+dest_files=["res://.godot/imported/inside_boy.glb-beac58276f61ca3df2d3a1f963fdb650.scn"]
 
 [params]
 
