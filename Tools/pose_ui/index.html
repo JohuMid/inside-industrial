@@ -1,0 +1,1479 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>InsideBoy 视频动作重建</title>
+<script type="importmap">
+{"imports":{"three":"/vendor/three.module.js","three/addons/":"/vendor/"}}
+</script>
+<style>
+  :root { --bg:#15171c; --panel:#1e2128; --line:#30343e; --text:#e6e8ee; --muted:#969da9; --accent:#4da3ff; --ok:#4cd08a; --warn:#f0b23c; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:13px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; }
+  header { padding:12px 18px; border-bottom:1px solid var(--line); display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:16px; margin:0; font-weight:600; }
+  .badge { padding:2px 8px; border-radius:10px; background:#2a2f3a; color:var(--muted); font-size:11px; }
+  .badge.ok { color:var(--ok); } .badge.warn { color:var(--warn); }
+  main { display:grid; grid-template-columns:300px 1fr; min-height:calc(100vh - 50px); }
+  aside { border-right:1px solid var(--line); padding:12px; overflow:auto; }
+  .group { background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:11px 12px; margin-bottom:10px; }
+  .group-title { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; margin:0 0 9px; }
+  .group-title .num { color:var(--accent); font:11px monospace; }
+  .fields { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .fields > div { min-width:0; }
+  .btn-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .btn-grid button { padding:7px 6px; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .chip { display:inline-flex; align-items:center; gap:4px; padding:4px 8px; border:1px solid var(--line); border-radius:999px; background:#15181f; color:var(--text); font-size:11px; margin:0; cursor:pointer; }
+  .chip input { accent-color:var(--accent); margin:0; }
+  .help { display:inline-flex; align-items:center; justify-content:center; width:15px; height:15px; border-radius:50%; border:1px solid #556074; color:#aeb8c8; font:10px/1 monospace; cursor:help; margin-left:auto; flex:0 0 auto; }
+  .help:hover { color:var(--accent); border-color:var(--accent); }
+  #helpTip { position:fixed; display:none; max-width:260px; padding:9px 11px; background:#252a35;
+    border:1px solid #4a5366; border-radius:8px; box-shadow:0 10px 28px rgba(0,0,0,.5);
+    color:var(--text); font-size:12px; line-height:1.55; z-index:9999; pointer-events:none; white-space:pre-line; }
+  .subtle { color:var(--muted); font-size:11px; margin-top:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  label { display:block; color:var(--muted); font-size:11px; margin:7px 0 3px; }
+  input[type=text], input[type=number], input[type=file] { width:100%; padding:7px 9px; background:#121419; border:1px solid var(--line); border-radius:6px; color:var(--text); font:12px monospace; }
+  input[type=file] { font-family:inherit; }
+  aside select { padding:7px 9px; background:#121419; border:1px solid var(--line); border-radius:6px; color:var(--text); font:12px monospace; }
+  .row { display:flex; gap:8px; }
+  .row > * { flex:1; }
+  button { padding:8px 12px; border:1px solid var(--line); border-radius:6px; background:#282d38; color:var(--text); cursor:pointer; font-size:12px; }
+  button:hover { background:#333a47; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#0c1624; font-weight:600; }
+  button.primary:hover { filter:brightness(1.1); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .check { display:flex; align-items:center; gap:7px; margin:7px 0; color:var(--text); font-size:12px; }
+  .check input { accent-color:var(--accent); }
+  video { width:100%; margin-top:8px; border-radius:6px; background:#000; }
+  .hint { color:var(--muted); font-size:11px; margin-top:4px; }
+  details summary { cursor:pointer; color:var(--muted); font-size:11px; margin-bottom:4px; }
+  .actions { position:sticky; bottom:0; z-index:2; display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:10px; background:#222630; }
+  .content { padding:14px 18px; overflow:auto; }
+  .toolbar { display:flex; gap:8px 10px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+  .toolbar button, .subbar button { height:30px; padding:0 12px; display:inline-flex; align-items:center; justify-content:center; white-space:nowrap; }
+  .toolbar .check, .toolbar > label { margin:0; height:30px; display:inline-flex; align-items:center; white-space:nowrap; }
+  .toolbar .seg, .subbar .seg { height:30px; }
+  .toolbar .seg button, .subbar .seg button { height:28px; padding:0 14px; }
+  .frames { display:flex; gap:8px; overflow-x:auto; padding-bottom:8px; margin-bottom:10px; }
+  .frame-card { flex:0 0 116px; border:1px solid var(--line); border-radius:6px; padding:4px; cursor:pointer; background:var(--panel); }
+  .frame-card.active { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+  .frame-card img { width:100%; height:76px; object-fit:contain; background:#000; display:block; }
+  .frame-card .meta { font-size:10px; color:var(--muted); margin-top:3px; display:flex; justify-content:space-between; }
+  .frame-card .dot { width:7px; height:7px; border-radius:50%; display:inline-block; }
+  .dot.g { background:var(--ok); } .dot.y { background:var(--warn); }
+  canvas { max-width:100%; background:#000; border:1px solid var(--line); border-radius:6px; cursor:grab; display:block; }
+  canvas.dragging { cursor:grabbing; }
+  pre { background:#101216; border:1px solid var(--line); border-radius:6px; padding:10px; max-height:180px; overflow:auto; font:11px/1.45 monospace; color:#b9c2d0; white-space:pre-wrap; }
+  .status { font-size:12px; color:var(--muted); }
+  .status.err { color:#ff7b7b; } .status.ok { color:var(--ok); } .status.warn { color:#ffcf6b; }
+  .playbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px;
+    padding:8px 10px; background:var(--panel); border:1px solid var(--line); border-radius:6px; }
+  .playbar select { padding:6px 8px; background:#121419; border:1px solid var(--line);
+    border-radius:6px; color:var(--text); font:12px monospace; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  .seg button { border:0; border-radius:0; padding:6px 14px; }
+  .seg button.active { background:var(--accent); color:#0c1624; font-weight:600; }
+  .subbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:10px;
+    padding:8px 10px; background:var(--panel); border:1px solid var(--line); border-radius:6px; }
+  .subbar select, .subbar input[type=number] { padding:5px 7px; background:#121419;
+    border:1px solid var(--line); border-radius:5px; color:var(--text); font:12px monospace; }
+  .subbar input[type=number] { width:76px; }
+  .coord { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-top:10px;
+    padding:8px 10px; background:var(--panel); border:1px solid var(--line); border-radius:6px; }
+  .coord input[type=number] { width:82px; }
+  .coord .tag { color:var(--muted); font-size:11px; }
+  .coord input:disabled { opacity:.4; }
+  .badge3d { padding:2px 7px; border-radius:9px; font:11px monospace; background:#2a2f3a; color:var(--ok); }
+  .badge3d.warn { color:var(--warn); }
+  #btnCompare { border-color:#7c8ba3; }
+  #btnCompare.active { background:var(--warn); border-color:var(--warn); color:#15171c; font-weight:600; }
+  #view3d { position:relative; width:100%; max-width:100%; }
+  #threeHost { width:100%; min-height:120px; border:1px solid var(--line); border-radius:6px; overflow:hidden; background:#0c0f14; }
+  #threeHost canvas { display:block; width:100% !important; height:100% !important; cursor:grab; }
+  #threeHost canvas.dragging { cursor:grabbing; }
+  #labelLayer { position:absolute; inset:0; pointer-events:none; overflow:hidden; }
+  #labelLayer span { position:absolute; color:#dce4f0; font:10px monospace; background:rgba(10,14,20,.62);
+    padding:1px 3px; border-radius:3px; white-space:nowrap; transform:translate(0,-100%); }
+</style>
+</head>
+<body>
+<header>
+  <h1>InsideBoy 视频动作重建</h1>
+  <span id="st-blend" class="badge">blend: 检查中</span>
+  <span id="st-pose" class="badge">pose模型: 检查中</span>
+  <span id="st-blender" class="badge">Blender: 检查中</span>
+</header>
+<main>
+<aside>
+  <div class="group">
+    <div class="group-title"><span class="num">01</span> 视频与时段 <span class="help" data-tip="支持 mp4 / mov / webm。时间格式：00:00:03.623、03.147 或 3623ms；点击帧缩略图会同步视频时刻。">?</span></div>
+    <input id="videoFile" type="file" accept="video/*">
+    <video id="video" controls style="display:none"></video>
+    <div class="subtle" id="videoInfo">未选择视频</div>
+    <div class="fields" style="margin-top:8px">
+      <div><label>开始</label><input id="start" type="text" value="00:00:00.000" placeholder="开始时间"></div>
+      <div><label>结束</label><input id="end" type="text" value="00:00:01.000" placeholder="结束时间"></div>
+    </div>
+    <div class="btn-grid" style="margin-top:6px">
+      <button id="btnFromCur" type="button">当前→开始</button>
+      <button id="btnToCur" type="button">当前→结束</button>
+    </div>
+    <div class="fields" style="margin-top:8px">
+      <div><label>抽帧数</label><input id="count" type="number" min="1" max="100" value="8"></div>
+      <div><label>FPS</label><input id="fps" type="number" min="1" max="120" value="24"></div>
+    </div>
+  </div>
+
+  <div class="group">
+    <div class="group-title"><span class="num">02</span> 识别与写入 <span class="help" data-tip="自动识别后可继续手动拖拽修正；清晰化与剪影拟合专为灰雾低清 Inside 画面设计，不改变人物特征。写入 Action 到同目录 inside_boy.blend，Blender 中需 File → Revert 刷新。">?</span></div>
+    <label class="check"><input id="autoPose" type="checkbox" checked> 自动识别 Pose <span class="help" data-tip="用 MediaPipe 预测 18 个关键点，可再手动拖拽修正。">?</span></label>
+    <label class="check"><input id="enhancePose" type="checkbox" checked> 保特征清晰化 <span class="help" data-tip="去压缩噪 + 局部对比度 + 剪影增强，保留人物轮廓特征。">?</span></label>
+    <label class="check"><input id="silhouetteFit" type="checkbox" checked> 剪影骨架拟合 <span class="help" data-tip="针对 Inside 灰雾低清画面修正四肢位置，推荐开启。">?</span></label>
+    <label class="check"><input id="inPlace" type="checkbox" checked> 原地动画 in-place <span class="help" data-tip="勾选时根骨固定在原地；取消则跟随画面水平位移。">?</span></label>
+    <div class="fields" style="margin-top:8px">
+      <div><label>Action 名称</label><input id="actionName" type="text" value="InsideBoy_VideoMotion"></div>
+      <div><label>手型</label><select id="handPose">
+        <option value="fist" selected>握拳跑</option>
+        <option value="grip">抓握/爬绳</option>
+        <option value="none">不写手指曲线</option>
+      </select></div>
+    </div>
+    <label>Blend 路径 <span class="help" data-tip="留空使用默认 Assets/Characters/InsideBoy/inside_boy.blend。手指骨骼会保留，手型取自内置 Run / Hang 模板。">?</span></label>
+    <input id="blendPath" type="text" placeholder="默认 inside_boy.blend">
+  </div>
+
+  <div class="group">
+    <div class="group-title"><span class="num">03</span> 微调 <span class="help" data-tip="「骨长修正」抵消手动拖动的连带影响（骨长、手掌/脚尖、刚性髋、孤立跳变）；「人体归正」跨帧统一肩宽/腿长/头长、修正 X/O 腿与甩臂幅度。手工拖过的点默认完全冻结，每次操作自动备份，共用「回退微调」。">?</span></div>
+    <div class="btn-grid">
+      <button id="btnPolish" type="button" disabled>骨长修正</button>
+      <button id="btnAnatomyPolish" type="button" disabled>人体归正</button>
+      <button id="btnAnatomyAudit" type="button" disabled>体态体检</button>
+      <button id="btnPolishUndo" type="button" disabled>回退微调</button>
+    </div>
+    <div class="fields" style="margin-top:8px">
+      <div><label>范围</label><select id="polishScope">
+        <option value="all" selected>全段</option><option value="frame">当前帧</option>
+      </select></div>
+      <div><label>强度</label><select id="polishStrength">
+        <option value="standard" selected>标准</option><option value="conservative">保守</option>
+      </select></div>
+    </div>
+    <div class="chips" title="人体归正的修正项">
+      <label class="chip"><input id="anatProp" type="checkbox" checked> 比例</label>
+      <label class="chip"><input id="anatLegs" type="checkbox" checked> X/O 腿</label>
+      <label class="chip"><input id="anatArms" type="checkbox" checked> 甩臂</label>
+      <span class="help" data-tip="比例：肩宽/头长/骨盆高度跨帧一致；X/O 腿：膝盖向内扣或外翻归正、限制膝角；甩臂：上臂摆角与肘部弯曲落在跑步生理范围。">?</span>
+    </div>
+    <label class="check" style="margin-top:8px"><input id="polishFreeze2d" type="checkbox"> 冻结全部 2D 点 <span class="help" data-tip="保护升级前手工调好、无编辑记录的存量点；勾选后只修深度 Y 与派生关节，2D 上的甩臂幅度不会改变，且骨长修正会受限。">?</span></label>
+    <label class="check"><input id="anatomyAllowManual" type="checkbox"> 允许限幅修正手工点 <span class="help" data-tip="默认完全冻结手工点。勾选后人体约束可修正手工点，上限 3D 2cm / 2D 1.2%，并在报告中列出修正数量；可一键回退。">?</span></label>
+  </div>
+
+  <div class="group actions">
+    <button id="btnExtract" class="primary" type="button">抽帧并识别</button>
+    <button id="btnBake" type="button" disabled>写入 Blender 动画</button>
+  </div>
+
+  <div class="group">
+    <div id="status" class="status">就绪</div>
+    <details id="logDetails" style="margin-top:6px"><summary>运行日志 / 微调报告</summary><pre id="log">等待操作…</pre></details>
+  </div>
+</aside>
+<div id="helpTip" role="tooltip"></div>
+<div class="content">
+  <div class="toolbar">
+    <strong>关键帧预览 / 编辑</strong>
+    <div class="seg" title="切换 2D 视频坐标与 3D 骨架坐标">
+      <button id="view2d" class="active" type="button">2D 图像</button>
+      <button id="view3d" type="button">3D 骨架</button>
+    </div>
+    <label class="check" style="margin:0"><input id="showGrid" type="checkbox" checked> 网格</label>
+    <label class="check" style="margin:0"><input id="showSkeleton" type="checkbox" checked> 骨架</label>
+    <label class="check" style="margin:0"><input id="showPoints" type="checkbox" checked> 关键点</label>
+    <label style="margin:0">朝向</label>
+    <button id="facingRight" type="button">朝右</button>
+    <button id="facingLeft" type="button">朝左</button>
+    <button id="btnCopyPrev" type="button">复制上一帧关键点</button>
+    <span id="frameInfo" class="hint"></span>
+  </div>
+  <div class="playbar">
+    <button id="btnPlay" class="primary" type="button">▶ 播放预览</button>
+    <button id="btnStop" type="button">■ 停止</button>
+    <select id="playSpeed" title="播放速度">
+      <option value="0.25">0.25×</option>
+      <option value="0.5">0.5×</option>
+      <option value="1" selected>1×</option>
+      <option value="2">2×</option>
+    </select>
+    <label class="check" style="margin:0"><input id="playLoop" type="checkbox" checked> 循环</label>
+    <label class="check" style="margin:0"><input id="playSkeletonOnly" type="checkbox"> 仅骨架</label>
+    <input id="playSeek" type="range" min="0" max="1000" value="0" style="flex:1;min-width:80px;accent-color:var(--accent)">
+    <span id="playTime" class="hint" style="min-width:62px;text-align:right">0.000s</span>
+  </div>
+  <div id="view3dBar" class="subbar" style="display:none">
+    <span>视角</span>
+    <button id="camSide" type="button">侧视 XZ</button>
+    <button id="camFront" type="button">正视 YZ</button>
+    <button id="camTop" type="button">俯视 XY</button>
+    <button id="camReset" type="button">对齐 2D</button>
+    <div class="seg" title="正交投影无近大远小视差，背景图与骨架按同一比例重合；透视投影保留 3D 纵深感">
+      <button id="projOrtho" class="active" type="button">正交（对齐）</button>
+      <button id="projPersp" type="button">透视</button>
+    </div>
+    <label class="check" style="margin:0"><input id="lockBones" type="checkbox" checked> 锁定骨长（固定胳膊/腿长度）</label>
+    <label class="check" style="margin:0"><input id="showRefImage" type="checkbox" checked> 背景参考图</label>
+    <input id="refOpacity" type="range" min="0.1" max="1" step="0.05" value="0.55" title="参考图不透明度" style="width:90px;accent-color:var(--accent)">
+    <label class="check" style="margin:0"><input id="showRef2d" type="checkbox" checked> 2D 关键点参考</label>
+    <span id="boneErr" class="badge3d">骨长误差 0.000 m</span>
+    <span class="hint">正交（对齐）下背景图与骨架无透视视差，与 2D 画面等比例重合；拖动关节=沿光标方向在当前视角平面移动（拖 pelvis=整体平移）；拖动空白处=旋转视角；滚轮=缩放；播放中禁止拖动关节，但仍可拖动旋转/缩放视角；「对齐 2D」恢复与 2D 完全重合的取景；按住「按住对比原图」=2D/3D 均临时隐藏骨架</span>
+  </div>
+  <div id="frames" class="frames"></div>
+  <canvas id="canvas" width="640" height="360"></canvas>
+  <div id="view3dWrap" style="display:none">
+    <div id="threeWrap" style="position:relative">
+      <div id="threeHost"></div>
+      <div id="labelLayer"></div>
+    </div>
+  </div>
+  <div class="coord">
+    <span class="tag">选中关节</span>
+    <select id="selJoint"></select>
+    <span class="tag">2D (u, v)</span>
+    <input id="u2d" type="number" step="0.001" min="0" max="1">
+    <input id="v2d" type="number" step="0.001" min="0" max="1">
+    <button id="apply2d" type="button" title="把左侧输入的 2D (u,v) 数值写入当前帧，并自动重算 3D 骨架">写入 2D 坐标</button>
+    <span class="tag">3D (X, Y, Z 米)</span>
+    <input id="x3d" type="number" step="0.005">
+    <input id="y3d" type="number" step="0.005">
+    <input id="z3d" type="number" step="0.005">
+    <button id="apply3d" type="button" title="把右侧输入的 3D (X,Y,Z) 数值写入当前帧，并自动反投影回 2D">写入 3D 坐标</button>
+    <button id="btnCompare" type="button" title="按住隐藏骨架与网格，只显示原视频帧（2D 与 3D 均可用）；松开恢复骨架，便于比对关节是否对准">按住对比原图</button>
+    <button id="btnSwapLr" type="button" title="把当前帧的左右肢体整体互换，用于修正侧视画面下无法单靠轮廓判定的左右归属">交换左右（本帧）</button>
+    <button id="btnSwapAll" type="button" title="把全部帧的左右肢体整体互换">交换左右（全段）</button>
+    <span id="coordHint" class="hint"></span>
+  </div>
+  <div class="hint">画布上拖动关节松手后<b>自动保存</b>，不必点「写入」按钮；「写入 2D / 写入 3D」只用于把上方输入框里手动填的数值应用到当前帧。2D 与 3D 双向同步，3D 始终满足 InsideBoy 骨架的真实固定骨长。蓝色=左侧肢体（正视 YZ 时位于画面右侧），橙色=右侧肢体，黄色=中轴。侧视下左右会随步态交替（由 MediaPipe 深度/可见度与对侧摆动先验判定）；若整段左右判断反了，用「交换左右（全段）」，单帧出错用「交换左右（本帧）」。</div>
+</div>
+</main>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/OrbitControls.js';
+
+const $ = id => document.getElementById(id);
+const KP = ["head_top","head","neck","shoulder_l","shoulder_r","elbow_l","elbow_r",
+  "wrist_l","wrist_r","pelvis","hip_l","hip_r","knee_l","knee_r","ankle_l","ankle_r","toe_l","toe_r"];
+const EDGES = [["head_top","head"],["head","neck"],["neck","pelvis"],["neck","shoulder_l"],["neck","shoulder_r"],
+  ["shoulder_l","shoulder_r"],["shoulder_l","elbow_l"],["elbow_l","wrist_l"],["shoulder_r","elbow_r"],["elbow_r","wrist_r"],
+  ["pelvis","hip_l"],["pelvis","hip_r"],["hip_l","hip_r"],["hip_l","knee_l"],["knee_l","ankle_l"],["ankle_l","toe_l"],
+  ["hip_r","knee_r"],["knee_r","ankle_r"],["ankle_r","toe_r"]];
+let state = { workDir:null, frames:[], index:0, videoUrl:null, startMs:0, endMs:0,
+  dragKey:null, hoverKey:null, view:"2d", selJoint:"wrist_l", rig:null, lockBones:true,
+  compare:false, lastPolish:null };
+let play = { active:false, raf:0, t_ms:0, wall0:0, base_ms:0, useVideo:false };
+const canvas = $("canvas"), ctx = canvas.getContext("2d");
+let bgImg = null, bgUrl = null;
+
+/* ---- Three.js 3D viewport ---- */
+const T = { renderer:null, scene:null, camera:null, persp:null, ortho:null, controls:null, dom:null,
+  proj:"ortho", frustumH:3.665, align:null, alignPreset:"side",
+  boneGroup:null, jointGroup:null, hitGroup:null, derivedGroup:null, ref2dGroup:null,
+  refPlane:null, raycaster:new THREE.Raycaster(), texCache:new Map(),
+  drag:null, raf:0, lastJ3:null, lastRefUrl:null };
+const C3 = k => new THREE.Color(k.endsWith("_l") ? 0x50dcff : k.endsWith("_r") ? 0xff825a : 0xffe650);
+const cloneJ3 = J => J ? Object.fromEntries(Object.keys(J).map(k => [k, [...J[k]]])) : null;
+function disposeGroup(g) {
+  if (!g) return;
+  while (g.children.length) {
+    const o = g.children.pop();
+    o.geometry && o.geometry.dispose();
+    if (Array.isArray(o.material)) o.material.forEach(m => m.dispose());
+    else o.material && o.material.dispose();
+  }
+}
+function initThree() {
+  const host = $("threeHost");
+  T.renderer = new THREE.WebGLRenderer({ antialias:true });
+  T.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  T.renderer.setClearColor(0x10141b);
+  T.dom = T.renderer.domElement;
+  host.appendChild(T.dom);
+  T.scene = new THREE.Scene();
+  T.persp = new THREE.PerspectiveCamera(42, 1, 0.01, 50);
+  T.persp.up.set(0, 0, 1);
+  T.ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 50);
+  T.ortho.up.set(0, 0, 1);
+  T.camera = T.ortho;
+  T.camera.position.set(0.10, -1.35, -0.07);
+  T.controls = new OrbitControls(T.camera, T.dom);
+  T.controls.target.set(0.10, 0, -0.12);
+  T.controls.enableDamping = true;
+  T.controls.dampingFactor = 0.09;
+  T.controls.minDistance = 0.25;
+  T.controls.maxDistance = 50;
+  T.controls.minZoom = 0.25;
+  T.controls.maxZoom = 8;
+  T.controls.update();
+  T.scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+  const dl = new THREE.DirectionalLight(0xffffff, 0.8);
+  dl.position.set(1.5, -1.5, 2.0);
+  T.scene.add(dl);
+  const gz = state.rig ? state.rig.ground_z : -0.5815;
+  const grid = new THREE.GridHelper(1.4, 14, 0x50dcff, 0x30445a);
+  grid.rotation.x = Math.PI / 2;
+  grid.position.set(0.10, 0, gz);
+  T.scene.add(grid);
+  // Axis markers (X forward, Y left, Z up)
+  const ax = (a, b, c) => {
+    const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...a), new THREE.Vector3(...b)]);
+    T.scene.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color:c })));
+  };
+  ax([0.10, 0, gz], [0.55, 0, gz], 0xff6b6b);
+  ax([0.10, 0, gz], [0.10, 0.35, gz], 0x50ff9a);
+  ax([0.10, 0, gz], [0.10, 0, gz + 0.5], 0x6fb4ff);
+  T.boneGroup = new THREE.Group();
+  T.jointGroup = new THREE.Group();
+  T.hitGroup = new THREE.Group();
+  T.derivedGroup = new THREE.Group();
+  T.ref2dGroup = new THREE.Group();
+  T.refPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0.55,
+      side:THREE.DoubleSide, depthWrite:false }));
+  T.refPlane.rotation.x = Math.PI / 2;
+  T.refPlane.position.y = -0.16;
+  T.scene.add(T.refPlane, T.boneGroup, T.jointGroup, T.hitGroup, T.derivedGroup, T.ref2dGroup);
+  const ro = new ResizeObserver(() => resizeThree());
+  ro.observe(host);
+  resizeThree();
+  bindThreePointer();
+  loopThree();
+}
+function ndcFromEvent(ev) {
+  const r = T.dom.getBoundingClientRect();
+  return new THREE.Vector2((ev.clientX - r.left) / r.width * 2 - 1,
+                           -((ev.clientY - r.top) / r.height * 2 - 1));
+}
+function bindThreePointer() {
+  const dom = T.dom, host = $("threeHost");
+  // Capture on the ancestor so a joint grab stops the event BEFORE OrbitControls
+  // sees pointerdown on the WebGL canvas; blank clicks still fall through to orbit.
+  host.addEventListener("pointerdown", ev => {
+    // 播放中禁止拖动关节，但仍让事件落到 OrbitControls 以旋转/缩放视角
+    if (state.view !== "3d" || state.compare || play.active) return;
+    const cur = state.frames[state.index];
+    if (!cur || !cur.keypoints3d) return;
+    T.raycaster.setFromCamera(ndcFromEvent(ev), T.camera);
+    const hits = T.raycaster.intersectObjects(T.hitGroup.children, false);
+    if (!hits.length) return; // let OrbitControls orbit/zoom
+    const { jointKey:key, kpName } = hits[0].object.userData;
+    const start = cloneJ3(cur.keypoints3d);
+    const jp = new THREE.Vector3(...start[key]);
+    const dir = new THREE.Vector3(); T.camera.getWorldDirection(dir);
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(dir, jp);
+    const pt = new THREE.Vector3();
+    T.raycaster.ray.intersectPlane(plane, pt);
+    T.drag = { key, kpName, index:state.index, plane, offset:jp.clone().sub(pt), start,
+               target:cloneJ3(start), moved:false };
+    T.controls.enabled = false;
+    state.selJoint = kpName; $("selJoint").value = kpName;
+    dom.classList.add("dragging");
+    try { dom.setPointerCapture(ev.pointerId); } catch (_) {}
+    ev.preventDefault(); ev.stopPropagation();
+  }, { capture:true });
+  dom.addEventListener("pointermove", ev => {
+    if (state.view !== "3d" || state.compare || play.active) return;
+    const cur = state.frames[state.index]; if (!cur) return;
+    T.raycaster.setFromCamera(ndcFromEvent(ev), T.camera);
+    if (T.drag) {
+      const pt = new THREE.Vector3();
+      if (!T.raycaster.ray.intersectPlane(T.drag.plane, pt)) return;
+      pt.add(T.drag.offset);
+      const moved = cloneJ3(T.drag.start);
+      if (T.drag.key === "pelvis") {
+        const d = pt.clone().sub(new THREE.Vector3(...T.drag.start.pelvis));
+        for (const k of Object.keys(moved))
+          moved[k] = [T.drag.start[k][0]+d.x, T.drag.start[k][1]+d.y, T.drag.start[k][2]+d.z];
+      } else {
+        moved[T.drag.key] = [pt.x, pt.y, pt.z];
+      }
+      const target = state.lockBones ? enforce3D(moved, T.drag.start, [T.drag.key]) : moved;
+      cur.keypoints3d = target;
+      T.drag.target = target;
+      T.drag.moved = true;
+      rebuild3D(target);
+      return;
+    }
+    const hits = T.raycaster.intersectObjects(T.hitGroup.children, false);
+    const kp = hits.length ? hits[0].object.userData.kpName : null;
+    if (kp !== state.hoverKey) { state.hoverKey = kp; rebuild3D(cur.keypoints3d); }
+  });
+  const finish = async () => {
+    if (!T.drag) return;
+    const d = T.drag; T.drag = null;
+    T.controls.enabled = true;
+    dom.classList.remove("dragging");
+    if (d.moved) {
+      state.index = d.index;
+      const cur = state.frames[d.index];
+      if (cur) cur.keypoints3d = d.target;
+      await saveCurrentPose("3d", [d.key]);
+    }
+  };
+  dom.addEventListener("pointerup", finish);
+  dom.addEventListener("pointercancel", finish);
+}
+function setCompare(on) {
+  if (state.compare === on) return;
+  state.compare = on;
+  $("btnCompare").classList.toggle("active", on);
+  const vis = !on;
+  T.boneGroup.visible = T.jointGroup.visible = T.hitGroup.visible = T.derivedGroup.visible = vis;
+  T.ref2dGroup.visible = vis && $("showRef2d").checked;
+  render3DNow();
+  if (state.view === "2d") drawCanvas();
+}
+function resizeThree() {
+  if (!T.renderer) return;
+  const host = $("threeHost"), w = Math.max(100, host.clientWidth), h = Math.max(100, host.clientHeight);
+  T.renderer.setSize(w, h, false);
+  const aspect = w / h;
+  T.ortho.left = -T.frustumH * 0.5 * aspect;
+  T.ortho.right = T.frustumH * 0.5 * aspect;
+  T.ortho.top = T.frustumH * 0.5;
+  T.ortho.bottom = -T.frustumH * 0.5;
+  T.ortho.updateProjectionMatrix();
+  T.persp.aspect = aspect;
+  T.persp.updateProjectionMatrix();
+}
+function frameAlign() {
+  const cur = state.frames[state.index], meta = cur && cur.pose3d;
+  const scale = Math.max(0.5, parseFloat(meta && meta.scale) || 3.665);
+  const u0 = parseFloat(meta && meta.u0) || 0.5;
+  const gv = parseFloat(meta && meta.ground_v) || 0.65;
+  const gz = state.rig ? state.rig.ground_z : -0.5815;
+  const sign = ((cur && cur.facing) || (meta && meta.facing) || "right") === "right" ? 1 : -1;
+  return { scale, u0, gv, gz, sign,
+           cx:(0.5 - u0) * scale * sign,
+           cz:(gv - 0.5) * scale + gz };
+}
+function naturalFrameSize() {
+  if (bgImg && bgImg.naturalWidth && bgImg.naturalHeight) return [bgImg.naturalWidth, bgImg.naturalHeight];
+  const cur = state.frames[state.index];
+  const tex = cur && T.texCache.get(cur.raw_url), im = tex && tex.image;
+  if (im && im.naturalWidth && im.naturalHeight) return [im.naturalWidth, im.naturalHeight];
+  return [canvas.width || 640, canvas.height || 360];
+}
+function imageAspect() { const [w, h] = naturalFrameSize(); return w / h; }
+function syncThreeHostSize() {
+  const wrap = $("view3dWrap"), host = $("threeHost");
+  if (!wrap || !host) return;
+  const [nw, nh] = naturalFrameSize();
+  const s = Math.max(1, Math.ceil(640 / Math.max(nw, nh)));
+  const cw = nw * s, ch = nh * s;
+  const avail = Math.max(100, canvas.parentElement.clientWidth);
+  const dispW = Math.round(Math.min(cw, avail));
+  const dispH = Math.round(ch * (dispW / cw));
+  wrap.style.width = dispW + "px";
+  host.style.width = dispW + "px";
+  host.style.height = dispH + "px";
+  resizeThree();
+}
+function alignTo2D(preset = "side") {
+  if (!T.renderer) return;
+  const a = frameAlign();
+  T.align = a;
+  T.alignPreset = preset;
+  T.frustumH = a.scale;
+  const dist = (a.scale * 0.5) / Math.tan(THREE.MathUtils.degToRad(21));
+  if (preset === "front") {
+    T.ortho.position.set(a.cx + 1.35, 0, a.cz);
+    T.persp.position.set(a.cx + dist, 0, a.cz);
+  } else if (preset === "top") {
+    T.ortho.position.set(a.cx, -0.02, a.cz + 1.35);
+    T.persp.position.set(a.cx, -0.02, a.cz + dist);
+  } else {
+    T.ortho.position.set(a.cx, -1.35, a.cz);
+    T.persp.position.set(a.cx, -dist, a.cz + 0.02);
+  }
+  T.controls.target.set(a.cx, 0, a.cz);
+  T.controls.object = T.camera;
+  T.controls.update();
+  resizeThree();
+  render3DNow();
+}
+function setProjection(mode) {
+  if (!T.renderer || T.proj === mode) return;
+  T.proj = mode;
+  T.camera = mode === "ortho" ? T.ortho : T.persp;
+  T.controls.object = T.camera;
+  $("projOrtho").classList.toggle("active", mode === "ortho");
+  $("projPersp").classList.toggle("active", mode === "persp");
+  alignTo2D(T.alignPreset);
+}
+function loopThree() {
+  T.raf = requestAnimationFrame(loopThree);
+  if (state.view !== "3d") return;
+  T.controls.update();
+  T.renderer.render(T.scene, T.camera);
+  updateLabels();
+}
+function getTex(url) {
+  if (!T.texCache.has(url)) {
+    const tex = new THREE.TextureLoader().load(url, () => {
+      if (state.view === "3d") {
+        syncThreeHostSize();
+        updateRefPlane(state.frames[state.index]);
+        render3DNow();
+      }
+    });
+    tex.colorSpace = THREE.SRGBColorSpace;
+    T.texCache.set(url, tex);
+  }
+  return T.texCache.get(url);
+}
+function render3DNow() {
+  if (!T.renderer) return;
+  T.renderer.render(T.scene, T.camera);
+  updateLabels();
+}
+
+const J3_COLOR = k => k.endsWith("_l") ? "#50dcff" : k.endsWith("_r") ? "#ff825a" : "#ffe650";
+function joint3Of(k2) { return state.rig ? (state.rig.kp_to_joint[k2] || k2) : k2; }
+function maxBoneError(J3) {
+  if (!state.rig || !J3) return 0;
+  let m = 0;
+  for (const e of state.rig.edges) {
+    const a = J3[e.a], b = J3[e.b]; if (!a || !b) continue;
+    m = Math.max(m, Math.abs(Math.hypot(b[0]-a[0], b[1]-a[1], b[2]-a[2]) - e.length));
+  }
+  return m;
+}
+function enforce3D(J3, current, edited) {
+  // `current` = base pose at drag start; `J3` = desired pose (edited joint at cursor).
+  // Edited joints have zero inverse mass so they follow the cursor 1:1 while the
+  // remaining chain absorbs the exact fixed bone lengths.
+  const P = Object.fromEntries(Object.keys(current).map(k => [k, [...current[k]]]));
+  const w = Object.fromEntries(Object.keys(P).map(k => [k, 0.35]));
+  const inv = Object.fromEntries(Object.keys(P).map(k => [k, 1.0]));
+  inv.pelvis = 0;
+  for (const k of edited) { if (k in w) { w[k] = 1.0; inv[k] = 0.0; } }
+  w.pelvis = edited.includes("pelvis") ? 1.0 : 0;
+  for (let it = 0; it < 40; it++) {
+    for (const k in P) {
+      if (w[k] > 0) for (let c = 0; c < 3; c++) P[k][c] += 0.5 * w[k] * (J3[k][c] - P[k][c]);
+    }
+    for (const e of state.rig.edges) {
+      const a = P[e.a], b = P[e.b]; if (!a || !b) continue;
+      const d = [b[0]-a[0], b[1]-a[1], b[2]-a[2]];
+      const dist = Math.hypot(...d); if (dist < 1e-8) continue;
+      const wa = inv[e.a], wb = inv[e.b], ws = wa + wb;
+      if (ws < 1e-9) continue;
+      const s = (dist - e.length) / dist;
+      for (let c = 0; c < 3; c++) { a[c] += wa/ws*s*d[c]; b[c] -= wb/ws*s*d[c]; }
+    }
+    // Rigid hip offsets follow the Pelvis bone rotation (same as server/Blender),
+    // except when the user explicitly drags a hip joint.
+    const rest = state.rig.joints, ip = P.pelvis, it = P.pelvis_tail;
+    const dd = [it[0]-ip[0], it[1]-ip[1], it[2]-ip[2]];
+    const nn = Math.hypot(...dd);
+    if (nn > 1e-8) {
+      const z = [0,0,1], dn = dd.map(v => v/nn);
+      const cross = [z[1]*dn[2]-z[2]*dn[1], z[2]*dn[0]-z[0]*dn[2], z[0]*dn[1]-z[1]*dn[0]];
+      const ang = Math.atan2(Math.hypot(...cross), z[0]*dn[0]+z[1]*dn[1]+z[2]*dn[2]);
+      const ax = cross.map(v => v/Math.max(Math.hypot(...cross),1e-9));
+      const K = [[0,-ax[2],ax[1]],[ax[2],0,-ax[0]],[-ax[1],ax[0],0]];
+      const R = [0,1,2].map(r => [0,1,2].map(c =>
+        (r===c?1:0) + Math.sin(ang)*K[r][c] + (1-Math.cos(ang))*
+        (K[r][0]*K[0][c]+K[r][1]*K[1][c]+K[r][2]*K[2][c])));
+      for (const s of ["l","r"]) {
+        if (edited.includes("hip_"+s)) continue;
+        const o = rest["hip_"+s].map((v,i) => v - rest.pelvis[i]);
+        for (let c = 0; c < 3; c++)
+          P["hip_"+s][c] = ip[c] + R[c][0]*o[0] + R[c][1]*o[1] + R[c][2]*o[2];
+      }
+    }
+  }
+  return P;
+}
+const LABELED = new Set(["head_top","head","pelvis","wrist_l","wrist_r","ankle_l","ankle_r","toe_l","toe_r"]);
+T.labelEls = {};
+
+function updateLabels() {
+  const layer = $("labelLayer");
+  if (state.view !== "3d" || state.compare || !T.lastJ3 || !state.rig) { layer.style.display = "none"; return; }
+  layer.style.display = "block";
+  const j2j3 = state.rig.kp_to_joint;
+  const w = $("threeHost").clientWidth, h = $("threeHost").clientHeight;
+  const sel3 = joint3Of(state.selJoint);
+  const v = new THREE.Vector3();
+  for (const k2 of KP) {
+    const k3 = j2j3[k2] || k2;
+    const show = k3 === sel3 || k2 === state.hoverKey || LABELED.has(k2);
+    let el = T.labelEls[k2];
+    if (!show || !T.lastJ3[k3]) { if (el) el.style.display = "none"; continue; }
+    v.set(...T.lastJ3[k3]).project(T.camera);
+    if (v.z > 1) { if (el) el.style.display = "none"; continue; }
+    if (!el) { el = document.createElement("span"); layer.appendChild(el); T.labelEls[k2] = el; }
+    el.style.display = "block";
+    el.textContent = k2;
+    el.style.left = ((v.x*0.5+0.5)*w + 10) + "px";
+    el.style.top = ((-v.y*0.5+0.5)*h - 4) + "px";
+  }
+}
+
+function rebuild3D(J3) {
+  if (!T.boneGroup) return;
+  T.lastJ3 = J3;
+  disposeGroup(T.boneGroup); disposeGroup(T.jointGroup);
+  disposeGroup(T.hitGroup); disposeGroup(T.derivedGroup);
+  const err = maxBoneError(J3);
+  const badge = $("boneErr");
+  badge.textContent = `骨长误差 ${err.toFixed(4)} m`;
+  badge.className = "badge3d" + (err > 0.002 ? " warn" : "");
+  if (!J3 || !state.rig) return;
+  const j2j3 = state.rig.kp_to_joint;
+  const unitY = new THREE.Vector3(0, 1, 0);
+  for (const [a2, b2] of (state.rig.display_edges || EDGES)) {
+    const pa0 = J3[j2j3[a2] || a2], pb0 = J3[j2j3[b2] || b2];
+    if (!pa0 || !pb0) continue;
+    const pa = new THREE.Vector3(...pa0), pb = new THREE.Vector3(...pb0);
+    const dir = pb.clone().sub(pa), len = dir.length();
+    if (len < 1e-5) continue;
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, len, 8),
+      new THREE.MeshStandardMaterial({ color:C3(b2), roughness:0.55, metalness:0.05 }));
+    m.position.copy(pa).add(pb).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(unitY, dir.normalize());
+    T.boneGroup.add(m);
+  }
+  const sel3 = joint3Of(state.selJoint);
+  for (const k2 of KP) {
+    const k3 = j2j3[k2] || k2;
+    if (!J3[k3]) continue;
+    const v = new THREE.Vector3(...J3[k3]);
+    const active = k3 === sel3 || k2 === state.hoverKey;
+    const s = new THREE.Mesh(new THREE.SphereGeometry(active ? 0.019 : 0.013, 14, 10),
+      new THREE.MeshStandardMaterial({ color:active ? 0xffffff : C3(k2),
+        emissive:active ? 0x555555 : 0x000000, roughness:0.4 }));
+    s.position.copy(v);
+    T.jointGroup.add(s);
+    // Invisible larger sphere for comfortable raycast picking.
+    const hit = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 6),
+      new THREE.MeshBasicMaterial({ transparent:true, opacity:0, depthWrite:false }));
+    hit.position.copy(v);
+    hit.userData = { jointKey:k3, kpName:k2 };
+    T.hitGroup.add(hit);
+  }
+  for (const k of (state.rig.derived_joints || [])) {
+    if (!J3[k]) continue;
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.005, 8, 6),
+      new THREE.MeshBasicMaterial({ color:0x6a7a90, transparent:true, opacity:0.5 }));
+    s.position.set(...J3[k]);
+    T.derivedGroup.add(s);
+  }
+  const vis = !state.compare;
+  T.boneGroup.visible = T.jointGroup.visible = T.hitGroup.visible = T.derivedGroup.visible = vis;
+  T.ref2dGroup.visible = vis && $("showRef2d").checked;
+  render3DNow();
+}
+
+function updateRefPlane(cur) {
+  if (!T.refPlane || !cur || !cur.pose3d) return;
+  const meta = cur.pose3d, scale = Math.max(0.1, parseFloat(meta.scale) || 3.5);
+  const u0 = parseFloat(meta.u0) || 0.5, gv = parseFloat(meta.ground_v) || 0.65;
+  const gz = state.rig ? state.rig.ground_z : -0.5815;
+  const sign = (cur.facing || meta.facing || "right") === "right" ? 1 : -1;
+  const asp = imageAspect();
+  T.refPlane.scale.set(scale * sign * asp, scale, 1);
+  if (Math.abs(T.frustumH - scale) > 1e-4) { T.frustumH = scale; resizeThree(); }
+  T.refPlane.position.set((0.5 - u0) * scale * sign, -0.16, (gv - 0.5) * scale + gz);
+  T.refPlane.material.opacity = parseFloat($("refOpacity").value) || 0.55;
+  if (cur.raw_url && cur.raw_url !== T.lastRefUrl) {
+    T.lastRefUrl = cur.raw_url;
+    T.refPlane.material.map = getTex(cur.raw_url);
+    T.refPlane.material.needsUpdate = true;
+  }
+  T.refPlane.visible = $("showRefImage").checked;
+  // 2D detected keypoints mapped onto the same XZ plane for direct comparison.
+  disposeGroup(T.ref2dGroup);
+  for (const k of KP) {
+    const p = cur.keypoints[k];
+    if (!p) continue;
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6),
+      new THREE.MeshBasicMaterial({ color:C3(k), transparent:true, opacity:0.85 }));
+    s.position.set((p[0] - u0) * scale * sign, -0.15, (gv - p[1]) * scale + gz);
+    T.ref2dGroup.add(s);
+  }
+  T.ref2dGroup.visible = !state.compare && $("showRef2d").checked;
+}
+
+function draw3D(J3, override) {
+  if (!T.renderer) return;
+  const cur = state.frames[state.index];
+  if (cur) updateRefPlane(cur);
+  rebuild3D(J3 || (cur && cur.keypoints3d));
+}
+
+function setStatus(msg, cls="") { $("status").textContent = msg; $("status").className = "status " + cls; }
+function setLog(msg, expand = true) { $("log").textContent = msg; if (expand) $("logDetails").open = true; }
+
+/* Help icons: hover or click to show the tooltip outside the scrolling sidebar. */
+(function () {
+  const tip = $("helpTip");
+  let active = null;
+  function show(el) {
+    if (!el || !el.dataset.tip) return;
+    active = el;
+    tip.textContent = el.dataset.tip;
+    tip.style.display = "block";
+    const r = el.getBoundingClientRect();
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = Math.min(r.right + 8, innerWidth - w - 10);
+    if (x < 10) x = Math.max(r.left - w - 8, 10);
+    let y = Math.min(r.top - 6, innerHeight - h - 10);
+    if (y < 10) y = 10;
+    tip.style.left = x + "px";
+    tip.style.top = y + "px";
+  }
+  function hide() { active = null; tip.style.display = "none"; }
+  document.addEventListener("mouseover", e => {
+    const h = e.target.closest(".help");
+    if (h) show(h);
+  });
+  document.addEventListener("mouseout", e => {
+    if (active && e.target.closest(".help") === active) hide();
+  });
+  document.addEventListener("click", e => {
+    const h = e.target.closest(".help");
+    if (h) {
+      e.preventDefault(); e.stopPropagation();
+      if (active === h && tip.style.display === "block") hide(); else show(h);
+    } else hide();
+  });
+  addEventListener("scroll", hide, true);
+  addEventListener("resize", hide);
+})();
+
+function colorOf(k) { return k.endsWith("_l") ? "#50dcff" : k.endsWith("_r") ? "#ff825a" : "#ffe650"; }
+
+function renderFrames() {
+  const box = $("frames"); box.innerHTML = "";
+  state.frames.forEach((f, i) => {
+    const card = document.createElement("div");
+    card.className = "frame-card" + (i === state.index ? " active" : "");
+    const img = document.createElement("img"); img.src = f.overlay_url || f.grid_url;
+    const meta = document.createElement("div"); meta.className = "meta";
+    const ok = f.detected && !(f.warnings && f.warnings.length);
+    meta.innerHTML = `<span>#${String(i).padStart(2,"0")} ${(f.timestamp_ms/1000).toFixed(3)}s</span>` +
+      `<span class="dot ${ok ? "g" : "y"}" title="${f.warning || (f.warnings||[]).join(", ") || "ok"}"></span>`;
+    card.append(img, meta);
+    card.onclick = () => selectFrame(i);
+    box.append(card);
+  });
+  const cur = state.frames[state.index];
+  $("frameInfo").textContent = cur ? `第 ${state.index+1}/${state.frames.length} 帧 · ${(cur.timestamp_ms/1000).toFixed(3)}s · ` +
+    (cur.detected ? `识别置信度 ${cur.confidence}` : "未自动识别，请手动拖拽") +
+    (cur.warning ? ` · ${cur.warning}` : "") : "";
+}
+
+function drawOverlay(kp, w, h) {
+  if (state.compare) return;
+  if ($("showGrid").checked) {
+    ctx.lineWidth = 1;
+    for (let i = 1; i < 10; i++) {
+      const u = i / 10, major = i % 5 === 0;
+      ctx.strokeStyle = major ? "rgba(255,220,60,.45)" : "rgba(255,220,60,.2)";
+      ctx.beginPath(); ctx.moveTo(u*w, 0); ctx.lineTo(u*w, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, u*h); ctx.lineTo(w, u*h); ctx.stroke();
+      if (major) {
+        ctx.fillStyle = "rgba(255,230,80,.85)";
+        ctx.font = `${Math.max(10,w/60)}px monospace`;
+        ctx.fillText(u.toFixed(1), u*w + 3, 12);
+        ctx.fillText(u.toFixed(1), 3, u*h + 12);
+      }
+    }
+  }
+  if ($("showSkeleton").checked) {
+    ctx.lineWidth = Math.max(2, w/220);
+    for (const [a,b] of EDGES) {
+      if (!kp[a] || !kp[b]) continue;
+      ctx.strokeStyle = colorOf(b);
+      ctx.beginPath(); ctx.moveTo(kp[a][0]*w, kp[a][1]*h); ctx.lineTo(kp[b][0]*w, kp[b][1]*h); ctx.stroke();
+    }
+    // 2D 'toe' anchors the ball of foot (Foot tail); draw the auto-derived toe tip
+    // (Blender Toe bone tail) as a dashed segment so Foot/Toe are distinguishable.
+    const cur = state.frames[state.index], meta = cur && cur.pose3d, J3 = cur && cur.keypoints3d;
+    if (meta && J3 && J3.toe_end_l && J3.toe_end_r) {
+      const s = Math.max(parseFloat(meta.scale) || 3.7, 1e-4);
+      const sign = (meta.facing || "right") === "right" ? 1 : -1;
+      const u0 = parseFloat(meta.u0) || 0.5, gv = parseFloat(meta.ground_v) || 0.7;
+      const rx = J3.pelvis[0], groundZ = -0.58146;
+      ctx.save(); ctx.setLineDash([4, 3]); ctx.lineWidth = Math.max(2, w/220);
+      for (const side of ["l", "r"]) {
+        const ball = kp["toe_" + side], tip = J3["toe_end_" + side];
+        if (!ball || !tip) continue;
+        const u = (tip[0] - rx) / (s * sign) + u0;
+        const v = gv - (tip[2] - groundZ) / s;
+        ctx.strokeStyle = colorOf("toe_" + side);
+        ctx.beginPath(); ctx.moveTo(ball[0]*w, ball[1]*h); ctx.lineTo(u*w, v*h); ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+  if ($("showPoints").checked) {
+    const r = Math.max(5, w/100);
+    for (const k of KP) {
+      const p = kp[k]; if (!p) continue;
+      ctx.beginPath(); ctx.arc(p[0]*w, p[1]*h, r, 0, Math.PI*2);
+      ctx.fillStyle = colorOf(k); ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = "#000"; ctx.stroke();
+      if (["head_top","pelvis","wrist_l","wrist_r","ankle_l","ankle_r"].includes(k)) {
+        ctx.fillStyle = "#fff"; ctx.font = `${Math.max(10, w/55)}px monospace`;
+        ctx.fillText(k, p[0]*w + r + 2, p[1]*h - r);
+      }
+    }
+  }
+}
+
+function drawCanvas(override) {
+  const cur = state.frames[state.index];
+  if (!cur) return;
+  if (state.view === "3d") {
+    draw3D(override ? override.kp3 : cur.keypoints3d, !!override);
+    refreshCoordPanel();
+    return;
+  }
+  if (override) {
+    const w = override.w, h = override.h;
+    canvas.width = w; canvas.height = h;
+    ctx.clearRect(0,0,w,h);
+    if (override.image) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(override.image, 0, 0, w, h);
+    }
+    drawOverlay(override.kp, w, h);
+    return;
+  }
+  if (bgUrl !== cur.raw_url) {
+    bgUrl = cur.raw_url;
+    bgImg = new Image();
+    bgImg.onload = () => { if (state.view === "3d") syncThreeHostSize(); drawCanvas(); };
+    bgImg.src = bgUrl;
+    return;
+  }
+  if (!bgImg || !bgImg.complete || !bgImg.naturalWidth) return;
+  const scale = Math.max(1, Math.ceil(640 / Math.max(bgImg.naturalWidth, bgImg.naturalHeight)));
+  const w = bgImg.naturalWidth * scale, h = bgImg.naturalHeight * scale;
+  canvas.width = w; canvas.height = h;
+  ctx.clearRect(0,0,w,h);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(bgImg, 0, 0, w, h);
+  drawOverlay(cur.keypoints, w, h);
+  refreshCoordPanel();
+}
+
+function refreshCoordPanel() {
+  const cur = state.frames[state.index]; if (!cur) return;
+  const k2 = state.selJoint, k3 = joint3Of(k2);
+  const p2 = cur.keypoints[k2], p3 = cur.keypoints3d && cur.keypoints3d[k3];
+  $("u2d").value = p2 ? p2[0].toFixed(4) : "";
+  $("v2d").value = p2 ? p2[1].toFixed(4) : "";
+  $("x3d").value = p3 ? p3[0].toFixed(4) : "";
+  $("y3d").value = p3 ? p3[1].toFixed(4) : "";
+  $("z3d").value = p3 ? p3[2].toFixed(4) : "";
+  $("coordHint").textContent = `3D 关节: ${k3}` + (k3 !== k2 ? ` (对应 2D ${k2})` : "") +
+    ` · 骨长误差 ${maxBoneError(cur.keypoints3d).toFixed(4)}m`;
+}
+
+function seekVideoToMs(ms) {
+  const v = $("video");
+  const t = Math.max(0, ms / 1000);
+  if (state.videoUrl && v.src) {
+    const doSeek = () => {
+      try {
+        v.currentTime = isFinite(v.duration) ? Math.min(t, Math.max(0, v.duration - 0.001)) : t;
+      } catch (_) {}
+    };
+    if (v.readyState >= 1) doSeek();
+    else v.addEventListener("loadedmetadata", doSeek, { once: true });
+  }
+  const [start, end] = playRange();
+  $("playSeek").value = Math.round(Math.max(0, Math.min(1, (t * 1000 - start) / Math.max(1, end - start))) * 1000);
+  $("playTime").textContent = t.toFixed(3) + "s";
+}
+
+function selectFrame(i) {
+  if (play.active) stopPlay();
+  state.index = i;
+  const cur = state.frames[i];
+  if (cur) seekVideoToMs(cur.timestamp_ms);
+  renderFrames(); drawCanvas();
+}
+
+/* ---- Continuous playback preview (linear keypoint interpolation in real time) ---- */
+function interpPose(t_ms) {
+  const fs = state.frames;
+  if (!fs.length) return null;
+  if (t_ms <= fs[0].timestamp_ms) return { kp:fs[0].keypoints, idx:0 };
+  const last = fs[fs.length - 1];
+  if (t_ms >= last.timestamp_ms) return { kp:last.keypoints, idx:fs.length - 1 };
+  let i = 0;
+  while (i < fs.length - 2 && fs[i + 1].timestamp_ms < t_ms) i++;
+  const a = fs[i], b = fs[i + 1];
+  const f = (t_ms - a.timestamp_ms) / Math.max(1e-6, b.timestamp_ms - a.timestamp_ms);
+  const kp = {};
+  for (const k of KP) {
+    kp[k] = [a.keypoints[k][0] + (b.keypoints[k][0] - a.keypoints[k][0]) * f,
+             a.keypoints[k][1] + (b.keypoints[k][1] - a.keypoints[k][1]) * f];
+  }
+  return { kp, idx: f < 0.5 ? i : i + 1 };
+}
+
+function interpPose3(t_ms) {
+  const fs = state.frames;
+  if (!fs.length || !fs[0].keypoints3d) return null;
+  if (t_ms <= fs[0].timestamp_ms) return { kp3:fs[0].keypoints3d, idx:0 };
+  const last = fs[fs.length - 1];
+  if (t_ms >= last.timestamp_ms) return { kp3:last.keypoints3d, idx:fs.length - 1 };
+  let i = 0;
+  while (i < fs.length - 2 && fs[i + 1].timestamp_ms < t_ms) i++;
+  const a = fs[i], b = fs[i + 1];
+  const f = (t_ms - a.timestamp_ms) / Math.max(1e-6, b.timestamp_ms - a.timestamp_ms);
+  const kp3 = {};
+  for (const k of Object.keys(a.keypoints3d)) {
+    const pa = a.keypoints3d[k], pb = b.keypoints3d[k] || pa;
+    kp3[k] = [pa[0]+(pb[0]-pa[0])*f, pa[1]+(pb[1]-pa[1])*f, pa[2]+(pb[2]-pa[2])*f];
+  }
+  return { kp3, idx: f < 0.5 ? i : i + 1 };
+}
+
+function playRange() {
+  const start = state.frames.length ? state.frames[0].timestamp_ms : state.startMs;
+  const end = state.frames.length ? state.frames[state.frames.length - 1].timestamp_ms : state.endMs;
+  return [start, Math.max(start + 1, end)];
+}
+
+function startPlay() {
+  if (T.drag || state.dragKey) return; // 正在拖动关键点时不进入播放，避免帧号漂移
+  if (!state.frames.length) { setStatus("请先抽帧", "err"); return; }
+  const [start] = playRange();
+  const speed = parseFloat($("playSpeed").value) || 1;
+  const v = $("video");
+  play.active = true;
+  play.t_ms = start;
+  play.useVideo = !!(state.videoUrl && v.readyState >= 2 && v.videoWidth > 0);
+  if (play.useVideo) {
+    v.currentTime = start / 1000;
+    v.playbackRate = speed;
+    v.muted = true;
+    v.play().catch(() => { play.useVideo = false; play.wall0 = performance.now(); play.base_ms = start; });
+  } else {
+    play.wall0 = performance.now();
+    play.base_ms = start;
+  }
+  $("btnPlay").textContent = "⏸ 暂停";
+  playTick();
+}
+
+function playTick() {
+  if (!play.active) return;
+  const [start, end] = playRange();
+  const speed = parseFloat($("playSpeed").value) || 1;
+  const v = $("video");
+  if (play.useVideo && v.readyState >= 2 && !v.paused) {
+    play.t_ms = v.currentTime * 1000;
+  } else {
+    play.t_ms = play.base_ms + (performance.now() - play.wall0) * speed;
+    if (play.useVideo && v.readyState >= 2) {
+      v.currentTime = Math.max(0, Math.min(v.duration || 99999, play.t_ms / 1000));
+    }
+  }
+  if (play.t_ms >= end) {
+    if ($("playLoop").checked) {
+      play.t_ms = start;
+      play.base_ms = start;
+      play.wall0 = performance.now();
+      if (play.useVideo) v.currentTime = start / 1000;
+    } else {
+      stopPlay();
+      return;
+    }
+  }
+  $("playSeek").value = Math.round(Math.max(0, Math.min(1, (play.t_ms - start) / (end - start))) * 1000);
+  $("playTime").textContent = (play.t_ms / 1000).toFixed(3) + "s";
+  const p = interpPose(play.t_ms);
+  if (p) {
+    if (p.idx !== state.index) {
+      state.index = p.idx;
+      document.querySelectorAll(".frame-card").forEach((c, i) => c.classList.toggle("active", i === p.idx));
+    }
+    let image = null, w = 640, h = 640;
+    if (!$("playSkeletonOnly").checked) {
+      if (play.useVideo && v.readyState >= 2) {
+        image = v;
+        const sc = Math.max(1, Math.ceil(640 / Math.max(v.videoWidth, v.videoHeight)));
+        w = v.videoWidth * sc; h = v.videoHeight * sc;
+      } else if (bgImg && bgImg.complete && bgImg.naturalWidth) {
+        image = bgImg;
+        const sc = Math.max(1, Math.ceil(640 / Math.max(bgImg.naturalWidth, bgImg.naturalHeight)));
+        w = bgImg.naturalWidth * sc; h = bgImg.naturalHeight * sc;
+      }
+    }
+    if (state.view === "3d") {
+      const p3 = interpPose3(play.t_ms);
+      drawCanvas({ kp3: p3 ? p3.kp3 : null });
+    } else {
+      drawCanvas({ image, kp: p.kp, w, h });
+    }
+  }
+  play.raf = requestAnimationFrame(playTick);
+}
+
+function stopPlay() {
+  play.active = false;
+  cancelAnimationFrame(play.raf);
+  const v = $("video");
+  if (!v.paused) v.pause();
+  $("btnPlay").textContent = "▶ 播放预览";
+  bgImg = null; bgUrl = null;
+  drawCanvas();
+}
+
+$("btnPlay").onclick = () => { if (play.active) stopPlay(); else startPlay(); };
+$("btnStop").onclick = () => stopPlay();
+$("playSpeed").onchange = () => {
+  if (!play.active) return;
+  const speed = parseFloat($("playSpeed").value) || 1;
+  if (play.useVideo) $("video").playbackRate = speed;
+  else { play.base_ms = play.t_ms; play.wall0 = performance.now(); }
+};
+$("playSeek").oninput = () => {
+  if (play.active) stopPlay();
+  const [start, end] = playRange();
+  const t = start + ($("playSeek").value / 1000) * (end - start);
+  play.t_ms = t;
+  const p = interpPose(t);
+  if (p) { state.index = p.idx; renderFrames(); drawCanvas(); }
+  $("playTime").textContent = (t / 1000).toFixed(3) + "s";
+};
+
+function clientToNorm(ev) {
+  const rect = canvas.getBoundingClientRect();
+  return [(ev.clientX - rect.left) / rect.width, (ev.clientY - rect.top) / rect.height];
+}
+
+canvas.addEventListener("pointerdown", ev => {
+  if (state.compare || play.active) return; // 播放中禁止拖动 2D 关键点
+  const cur = state.frames[state.index]; if (!cur) return;
+  const [u,v] = clientToNorm(ev);
+  let best = null, bestD = 0.035;
+  for (const k of KP) {
+    const p = cur.keypoints[k]; if (!p) continue;
+    const d = Math.hypot(p[0]-u, p[1]-v);
+    if (d < bestD) { bestD = d; best = k; }
+  }
+  if (best) {
+    state.dragKey = best;
+    state.selJoint = best; $("selJoint").value = best;
+    canvas.classList.add("dragging");
+    canvas.setPointerCapture(ev.pointerId);
+    rebuild3D(cur.keypoints3d);
+  }
+});
+canvas.addEventListener("pointermove", ev => {
+  const cur = state.frames[state.index]; if (!cur || !state.dragKey || play.active) return;
+  const [u,v] = clientToNorm(ev);
+  cur.keypoints[state.dragKey] = [Math.max(0,Math.min(1,u)), Math.max(0,Math.min(1,v))];
+  drawCanvas();
+});
+async function endDrag() {
+  if (!state.dragKey) return;
+  const key = state.dragKey;
+  state.dragKey = null;
+  canvas.classList.remove("dragging");
+  await saveCurrentPose("2d", [key]);
+}
+canvas.addEventListener("pointerup", endDrag);
+canvas.addEventListener("pointercancel", endDrag);
+
+async function api(path, body) {
+  const r = await fetch(path, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+async function saveCurrentPose(mode, edited) {
+  const cur = state.frames[state.index];
+  mode = mode || (state.view === "3d" ? "3d" : "2d");
+  try {
+    const body = { work_dir:state.workDir, index:state.index,
+      facing:cur.facing, mode, lock_bones:state.lockBones, edited:edited || [] };
+    if (mode === "3d") body.keypoints3d = cur.keypoints3d;
+    else body.keypoints = cur.keypoints;
+    const res = await api("/api/update_pose", body);
+    cur.keypoints = res.keypoints;
+    cur.keypoints3d = res.keypoints3d;
+    cur.pose3d = res.pose3d;
+    cur.warnings = res.warnings || [];
+    cur.detected = true;
+    renderFrames(); drawCanvas();
+    setStatus(`第 ${state.index} 帧 ${mode.toUpperCase()} 坐标已保存` +
+      (cur.warnings.length ? "（比例告警：" + cur.warnings.join(", ") + "）" : "") +
+      ` · 骨长误差 ${(res.bone_error || 0).toFixed(5)}m`,
+      cur.warnings.length ? "" : "ok");
+  } catch (e) { setStatus("保存失败: " + e.message, "err"); }
+}
+
+async function setFacing(f) {
+  const cur = state.frames[state.index]; if (!cur) return;
+  cur.facing = f;
+  await saveCurrentPose("2d");
+}
+
+$("showGrid").onchange = $("showSkeleton").onchange = $("showPoints").onchange = drawCanvas;
+$("lockBones").onchange = () => { state.lockBones = $("lockBones").checked; };
+
+function setView(v) {
+  state.view = v;
+  $("view2d").classList.toggle("active", v === "2d");
+  $("view3d").classList.toggle("active", v === "3d");
+  $("view3dBar").style.display = v === "3d" ? "flex" : "none";
+  $("canvas").style.display = v === "3d" ? "none" : "block";
+  $("view3dWrap").style.display = v === "3d" ? "block" : "none";
+  bgImg = null; bgUrl = null;
+  if (play.active) stopPlay();
+  if (v === "3d") { syncThreeHostSize(); alignTo2D("side"); drawCanvas(); }
+  else drawCanvas();
+}
+$("view2d").onclick = () => setView("2d");
+$("view3d").onclick = () => setView("3d");
+$("camSide").onclick = () => alignTo2D("side");
+$("camFront").onclick = () => alignTo2D("front");
+$("camTop").onclick = () => alignTo2D("top");
+$("camReset").onclick = () => alignTo2D("side");
+$("projOrtho").onclick = () => setProjection("ortho");
+$("projPersp").onclick = () => setProjection("persp");
+window.addEventListener("resize", () => { if (state.view === "3d") syncThreeHostSize(); });
+
+$("showRefImage").onchange = () => { if (T.refPlane) { T.refPlane.visible = $("showRefImage").checked; render3DNow(); } };
+$("refOpacity").oninput = () => { if (T.refPlane) { T.refPlane.material.opacity = parseFloat($("refOpacity").value); render3DNow(); } };
+$("showRef2d").onchange = () => { if (T.ref2dGroup) { T.ref2dGroup.visible = !state.compare && $("showRef2d").checked; render3DNow(); } };
+const cmpBtn = $("btnCompare");
+cmpBtn.addEventListener("pointerdown", ev => {
+  ev.preventDefault();
+  try { cmpBtn.setPointerCapture(ev.pointerId); } catch (_) {}
+  setCompare(true);
+});
+["pointerup","pointercancel","lostpointercapture"].forEach(e =>
+  cmpBtn.addEventListener(e, () => setCompare(false)));
+window.addEventListener("blur", () => setCompare(false));
+
+for (const k of KP) {
+  const opt = document.createElement("option");
+  opt.value = k; opt.textContent = k;
+  $("selJoint").append(opt);
+}
+$("selJoint").value = state.selJoint;
+$("selJoint").onchange = () => { state.selJoint = $("selJoint").value; drawCanvas(); };
+
+$("apply2d").onclick = async () => {
+  const cur = state.frames[state.index]; if (!cur) return;
+  const u = parseFloat($("u2d").value), v = parseFloat($("v2d").value);
+  if (!isFinite(u) || !isFinite(v)) return;
+  cur.keypoints[state.selJoint] = [Math.max(0,Math.min(1,u)), Math.max(0,Math.min(1,v))];
+  await saveCurrentPose("2d", [state.selJoint]);
+};
+$("apply3d").onclick = async () => {
+  const cur = state.frames[state.index]; if (!cur || !cur.keypoints3d) return;
+  const k3 = joint3Of(state.selJoint);
+  const x = parseFloat($("x3d").value), y = parseFloat($("y3d").value), z = parseFloat($("z3d").value);
+  if (![x,y,z].every(isFinite)) return;
+  const J3 = Object.fromEntries(Object.keys(cur.keypoints3d).map(k => [k, [...cur.keypoints3d[k]]]));
+  J3[k3] = [x, y, z];
+  cur.keypoints3d = state.lockBones ? enforce3D(J3, cur.keypoints3d, [k3]) : J3;
+  await saveCurrentPose("3d", [k3]);
+};
+$("facingRight").onclick = () => setFacing("right");
+$("facingLeft").onclick = () => setFacing("left");
+async function swapSides(scope) {
+  if (!state.workDir) { setStatus("请先抽帧识别", "err"); return; }
+  try {
+    const resp = await fetch("/api/swap_sides", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({work_dir: state.workDir, scope, index: state.index})
+    });
+    const res = await resp.json();
+    if (!resp.ok) throw new Error(res.error || "request failed");
+    const last = await (await fetch("/api/last")).json();
+    state.frames = last.frames;
+    renderFrames(); drawCanvas();
+    setStatus(scope === "all" ? "已交换全段左右肢体" : "已交换当前帧左右肢体", "ok");
+  } catch (e) { setStatus("交换左右失败: " + e.message, "err"); }
+}
+$("btnSwapLr").onclick = () => swapSides("frame");
+$("btnSwapAll").onclick = () => swapSides("all");
+$("btnCopyPrev").onclick = async () => {
+  if (state.index < 1) { setStatus("当前已经是第 0 帧", "err"); return; }
+  const prev = state.frames[state.index - 1], cur = state.frames[state.index];
+  cur.keypoints = Object.fromEntries(KP.map(k => [k, [...prev.keypoints[k]]]));
+  cur.facing = prev.facing;
+  if (prev.keypoints3d) {
+    cur.keypoints3d = Object.fromEntries(Object.keys(prev.keypoints3d).map(k => [k, [...prev.keypoints3d[k]]]));
+    cur.pose3d = prev.pose3d ? { ...prev.pose3d } : null;
+  }
+  drawCanvas();
+  await saveCurrentPose(cur.keypoints3d ? "3d" : "2d");
+};
+
+$("videoFile").onchange = ev => {
+  const file = ev.target.files[0]; if (!file) return;
+  const fd = new FormData();
+  fd.append("dummy", "1");
+  fetch("/api/upload", { method:"POST", headers:{"X-Filename":encodeURIComponent(file.name)}, body:file })
+    .then(r => r.json()).then(j => {
+      if (j.error) throw new Error(j.error);
+      state.videoUrl = j.video_url;
+      $("video").src = j.video_url; $("video").style.display = "block";
+      $("videoInfo").textContent = `${j.name} · ${(j.size/1048576).toFixed(1)} MB`;
+      setStatus("视频已上传", "ok");
+      setLog(JSON.stringify(j, null, 2));
+    }).catch(e => { setStatus("上传失败: " + e.message, "err"); });
+};
+function fmtTime(sec) {
+  const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s = sec%60;
+  return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${s.toFixed(3).padStart(6,"0")}`;
+}
+$("btnFromCur").onclick = () => { $("start").value = fmtTime($("video").currentTime || 0); };
+$("btnToCur").onclick = () => { $("end").value = fmtTime($("video").currentTime || 0); };
+
+$("btnExtract").onclick = async () => {
+  if (!state.videoUrl) { setStatus("请先上传视频", "err"); return; }
+  $("btnExtract").disabled = true;
+  $("btnBake").disabled = true;
+  setStatus("抽帧与姿态识别中…");
+  try {
+    const res = await api("/api/extract", {
+      video: state.videoUrl,
+      start: $("start").value,
+      end: $("end").value,
+      count: parseInt($("count").value, 10),
+      auto_pose: $("autoPose").checked,
+      enhance: $("enhancePose").checked,
+      silhouette_fit: $("silhouetteFit").checked,
+      scale: 4,
+    });
+    if (play.active) stopPlay();
+    state.workDir = res.work_dir;
+    state.frames = res.frames;
+    state.videoUrl = res.video_url || state.videoUrl;
+    state.startMs = res.start_ms;
+    state.endMs = res.end_ms;
+    state.index = 0;
+    bgImg = null; bgUrl = null;
+    renderFrames(); drawCanvas();
+    const nDet = res.frames.filter(f => f.detected).length;
+    setStatus(`已抽取 ${res.frames.length} 帧，自动识别 ${nDet} 帧；可拖拽修正关键点`, "ok");
+    setLog(`work_dir: ${res.work_dir}\nposes: ${res.poses_path}\n` +
+      res.frames.map(f => `#${f.index} ${(f.timestamp_ms/1000).toFixed(3)}s detected=${f.detected} conf=${f.confidence} ${f.warning||""} ${(f.warnings||[]).join(",")}`).join("\n"));
+    $("btnBake").disabled = false;
+    refreshPolishUi({ last_polish: null });
+  } catch (e) { setStatus("抽帧失败: " + e.message, "err"); setLog(e.message); }
+  $("btnExtract").disabled = false;
+};
+
+function refreshPolishUi(last) {
+  if (last !== undefined) state.lastPolish = last.last_polish || null;
+  const lp = state.lastPolish;
+  $("btnPolish").disabled = !state.workDir;
+  $("btnAnatomyAudit").disabled = !state.workDir;
+  $("btnAnatomyPolish").disabled = !state.workDir;
+  $("btnPolishUndo").disabled = !lp || !lp.backup;
+  $("btnPolishUndo").title = lp && lp.backup
+    ? `回退到 ${lp.at} 微调前的备份（${lp.backup}）`
+    : "暂无可回退的微调";
+}
+function formatPolishReport(r, backup) {
+  const lines = [
+    `程序微调完成（${r.strength === "standard" ? "标准" : "保守"} / ${r.scope === "all" ? "全段" : "当前帧"}，${r.frames} 帧）`,
+    `  保护模式: ${r.freeze_all_2d ? "冻结全部 2D 点" : "仅冻结手工记录点"}；手工记录帧 ${(r.manual_frames || []).join(",") || "无"}`,
+    `  手工冻结: 2D ${r.manual_2d_points_frozen} 点、3D ${r.manual_3d_joints_frozen} 关节`,
+    `  骨长误差: ${r.bone_error_before.toFixed(6)}m → ${r.bone_error_after.toFixed(6)}m`,
+    `  派生关节重建: ${r.derived_rebuilt} 处；孤立跳变修正: ${r.jump_fixes.length} 处`,
+    `  最大位移: 2D ${r.max_shift_2d}、3D ${r.max_shift_3d}m；改动帧 ${r.changed_frames.join(",") || "无"}`,
+    `  备份: ${backup}（点「回退微调」可精确还原）`,
+  ];
+  for (const n of (r.notes || [])) lines.push("  提示: " + n);
+  return lines.join("\n");
+}
+$("btnPolish").onclick = async () => {
+  if (!state.workDir) { setStatus("请先抽帧", "err"); return; }
+  $("btnPolish").disabled = true;
+  setStatus("正在程序微调…");
+  try {
+    const res = await api("/api/polish", {
+      work_dir: state.workDir,
+      scope: $("polishScope").value,
+      strength: $("polishStrength").value,
+      index: state.index,
+      freeze_all_2d: $("polishFreeze2d").checked,
+    });
+    const last = await (await fetch("/api/last")).json();
+    state.frames = last.frames;
+    renderFrames(); drawCanvas();
+    refreshPolishUi(last);
+    setLog(formatPolishReport(res.report, res.backup));
+    setStatus(`程序微调完成：骨长误差 ${res.report.bone_error_before.toFixed(5)}m → ${res.report.bone_error_after.toFixed(5)}m；手工点已冻结，不满意可回退`, "ok");
+  } catch (e) { setStatus("微调失败: " + e.message, "err"); setLog(e.message); }
+  refreshPolishUi();
+};
+$("btnPolishUndo").onclick = async () => {
+  if (!state.workDir) { setStatus("请先抽帧", "err"); return; }
+  $("btnPolishUndo").disabled = true;
+  setStatus("正在回退微调…");
+  try {
+    const res = await api("/api/polish_undo", { work_dir: state.workDir });
+    const last = await (await fetch("/api/last")).json();
+    state.frames = last.frames;
+    renderFrames(); drawCanvas();
+    refreshPolishUi(last);
+    setLog(`已回退到微调前备份：${res.restored_from}` +
+      (res.remaining_undo ? "\n仍有更早的微调备份可继续回退" : "\n已回到无微调记录状态"));
+    setStatus(`已回退微调（${res.restored_from}）`, "ok");
+  } catch (e) { setStatus("回退失败: " + e.message, "err"); setLog(e.message); }
+  refreshPolishUi();
+};
+
+function formatAnatomyAudit(a) {
+  const s = a.summary || {};
+  const f = (k, unit = "") =>
+    `  ${k}: ${s[k] ? s[k].min.toFixed(4) + ".." + s[k].max.toFixed(4) + unit + "（跨度 " + s[k].span.toFixed(4) + unit + "）" : "-"}`;
+  const lines = [
+    `体态体检（${a.frames} 帧，只报告不改动）`,
+    f("shoulder_width", "m"), f("head_len", "m"), f("hip_width", "m"),
+    f("pelvis_clearance", "m"), f("knee_lateral_max", "m"),
+    f("knee_angle_min", "°"), f("arm_swing_max", "°"), f("elbow_angle_max", "°"),
+    a.issues && a.issues.length
+      ? "  发现不一致:\n" + a.issues.map(x => "    - " + x).join("\n")
+      : "  未发现明显人体一致性问题",
+  ];
+  return lines.join("\n");
+}
+$("btnAnatomyAudit").onclick = async () => {
+  if (!state.workDir) { setStatus("请先抽帧", "err"); return; }
+  try {
+    const res = await api("/api/anatomy_audit", { work_dir: state.workDir });
+    setLog(formatAnatomyAudit(res));
+    setStatus(res.issues && res.issues.length
+      ? `体态体检发现 ${res.issues.length} 项不一致，详见日志` : "体态体检通过，无明显不一致",
+      res.issues && res.issues.length ? "warn" : "ok");
+  } catch (e) { setStatus("体检失败: " + e.message, "err"); setLog(e.message); }
+};
+
+function formatAnatomyReport(r, backup) {
+  const s = r.before, a = r.after;
+  const fmt = (k, unit) => `${s[k].min.toFixed(4)}..${s[k].max.toFixed(4)} → ${a[k].min.toFixed(4)}..${a[k].max.toFixed(4)}${unit}`;
+  const lines = [
+    `人体一致性微调完成（${r.strength === "standard" ? "标准" : "保守"} / ${r.scope === "all" ? "全段" : "当前帧"}，${r.frames} 帧）`,
+    `  修正项: ${(r.categories || []).join(", ")}`,
+    `  保护模式: ${r.freeze_all_2d ? "冻结全部 2D 点" : "仅冻结手工记录点"}${r.allow_manual ? " + 允许限幅修正手工点" : ""}；手工冻结 ${r.manual_points_frozen} 关节，限幅修正 ${r.manual_points_adjusted} 处`,
+    `  肩宽(m): ${fmt("shoulder_width", "")}`,
+    `  头长(m): ${fmt("head_len", "")}`,
+    `  膝侧偏最大(m): ${s.knee_lateral_max.max.toFixed(4)} → ${a.knee_lateral_max.max.toFixed(4)}`,
+    `  上臂甩动最大(°): ${s.arm_swing_max.max.toFixed(1)} → ${a.arm_swing_max.max.toFixed(1)}`,
+    `  膝盖角度(°): ${fmt("knee_angle_min", "")}`,
+    `  肘部角度(°): ${s.elbow_angle_min.min.toFixed(1)}..${s.elbow_angle_max.max.toFixed(1)} → ${a.elbow_angle_min.min.toFixed(1)}..${a.elbow_angle_max.max.toFixed(1)}`,
+    `  骨盆离地(m): ${fmt("pelvis_clearance", "")}`,
+    `  最大位移: 2D ${r.max_shift_2d}、3D ${r.max_shift_3d}m；改动帧 ${(r.changed_frames || []).join(",") || "无"}`,
+    `  备份: ${backup}（点「回退微调」可精确还原）`,
+  ];
+  for (const n of (r.notes || [])) lines.push("  提示: " + n);
+  return lines.join("\n");
+}
+$("btnAnatomyPolish").onclick = async () => {
+  if (!state.workDir) { setStatus("请先抽帧", "err"); return; }
+  const cats = [];
+  if ($("anatProp").checked) cats.push("proportion");
+  if ($("anatLegs").checked) cats.push("leg_align");
+  if ($("anatArms").checked) cats.push("arm_swing");
+  if (!cats.length) { setStatus("请至少勾选一项修正内容", "err"); return; }
+  $("btnAnatomyPolish").disabled = true;
+  setStatus("正在按人体一致性微调…");
+  try {
+    const res = await api("/api/anatomy_polish", {
+      work_dir: state.workDir,
+      scope: $("polishScope").value,
+      strength: $("polishStrength").value,
+      index: state.index,
+      freeze_all_2d: $("polishFreeze2d").checked,
+      allow_manual: $("anatomyAllowManual").checked,
+      categories: cats,
+    });
+    const last = await (await fetch("/api/last")).json();
+    state.frames = last.frames;
+    renderFrames(); drawCanvas();
+    refreshPolishUi(last);
+    setLog(formatAnatomyReport(res.report, res.backup));
+    setStatus(`人体一致性微调完成：肩宽 ${res.report.before.shoulder_width.span.toFixed(3)}m→${res.report.after.shoulder_width.span.toFixed(3)}m，膝侧偏 ${res.report.before.knee_lateral_max.max.toFixed(3)}m→${res.report.after.knee_lateral_max.max.toFixed(3)}m，甩臂 ${res.report.before.arm_swing_max.max.toFixed(1)}°→${res.report.after.arm_swing_max.max.toFixed(1)}°；不满意可回退`, "ok");
+  } catch (e) { setStatus("人体一致性微调失败: " + e.message, "err"); setLog(e.message); }
+  refreshPolishUi();
+};
+
+$("btnBake").onclick = async () => {
+  if (!state.workDir) { setStatus("请先抽帧", "err"); return; }
+  $("btnBake").disabled = true;
+  setStatus("正在写入 Blender 动画…");
+  try {
+    const res = await api("/api/bake", {
+      work_dir: state.workDir,
+      action_name: $("actionName").value.trim() || "InsideBoy_VideoMotion",
+      in_place: $("inPlace").checked,
+      fps: parseFloat($("fps").value) || 24,
+      hand_pose: $("handPose").value,
+      blend_path: $("blendPath").value.trim() || null,
+    });
+    setLog(res.log);
+    if (res.ok) {
+      setStatus(`已写入 Action「${res.action_name}」到 ${res.blend_path}（备份：${res.backup}）`, "ok");
+    } else {
+      setStatus("Blender 执行失败，见日志", "err");
+    }
+  } catch (e) { setStatus("写入失败: " + e.message, "err"); setLog(e.message); }
+  $("btnBake").disabled = false;
+};
+
+initThree();
+if (new URLSearchParams(location.search).get("view") === "3d") setView("3d");
+fetch("/api/rig3d").then(r => r.json()).then(j => { state.rig = j; }).catch(() => {});
+
+fetch("/api/last").then(r => r.json()).then(res => {
+  if (res.frames && res.frames.length) {
+    state.workDir = res.work_dir;
+    state.frames = res.frames;
+    state.videoUrl = res.video_url || null;
+    state.startMs = res.start_ms;
+    state.endMs = res.end_ms;
+    state.index = 0;
+    if (state.videoUrl) {
+      $("video").src = state.videoUrl;
+      $("video").style.display = "block";
+    }
+    renderFrames(); drawCanvas();
+    setStatus(`已恢复上次结果：${res.frames.length} 帧（可拖拽修正或播放预览）`, "ok");
+    $("btnBake").disabled = false;
+    refreshPolishUi(res);
+    setLog(`work_dir: ${res.work_dir}\nposes: ${res.poses_path}`, false);
+  }
+}).catch(() => {});
+
+fetch("/api/status").then(r => r.json()).then(j => {
+  $("st-blend").textContent = "blend: " + (j.blend_exists ? "已就绪" : "缺失");
+  $("st-blend").className = "badge " + (j.blend_exists ? "ok" : "warn");
+  $("st-pose").textContent = "pose模型: " + (j.pose_model ? "已就绪" : "缺失");
+  $("st-pose").className = "badge " + (j.pose_model ? "ok" : "warn");
+  $("st-blender").textContent = "Blender: " + (j.blender_exists ? "已就绪" : "缺失");
+  $("st-blender").className = "badge " + (j.blender_exists ? "ok" : "warn");
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,752 @@
+"""Minimal local Web UI for InsideBoy video->Blender pose retargeting.
+
+Run:
+    python Tools/pose_ui/server.py
+Then open http://127.0.0.1:8766 in a browser.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+from pathlib import Path
+
+from PIL import Image
+
+os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
+
+TOOLS_DIR = Path(__file__).resolve().parent.parent
+PROJECT_DIR = TOOLS_DIR.parent
+UI_DIR = Path(__file__).resolve().parent
+WORK_ROOT = UI_DIR / "work"
+UPLOAD_DIR = WORK_ROOT / "uploads"
+DEFAULT_BLEND = PROJECT_DIR / "Assets" / "Characters" / "InsideBoy" / "inside_boy.blend"
+BLENDER_EXE = Path("D:/Software/Blender-5.2/blender.exe")
+
+sys.path.insert(0, str(TOOLS_DIR))
+sys.path.insert(0, str(UI_DIR))
+from extract_frames import extract_exact_frames, draw_grid, probe_fps  # noqa: E402
+from preview_poses import draw_pose, sanity_check  # noqa: E402
+from pose_common import KEYPOINTS, empty_pose, validate_poses_data  # noqa: E402
+import pose_estimate  # noqa: E402
+import pose3d  # noqa: E402
+
+try:
+    import imageio_ffmpeg
+    FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
+except ImportError:
+    FFMPEG = "ffmpeg"
+
+
+def parse_time_ms(text: str) -> float:
+    """Parse '00:00:03.623', '00:03.147', '03.147', '3.623s', '3623ms', '3623'."""
+    s = str(text).strip()
+    if not s:
+        raise ValueError("时间不能为空")
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*ms", s, re.I)
+    if m:
+        return float(m.group(1))
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*s", s, re.I)
+    if m:
+        return float(m.group(1)) * 1000.0
+    parts = s.split(":")
+    if len(parts) == 1:
+        val = float(parts[0])
+        return val * 1000.0 if "." in parts[0] else val  # 3.147 -> sec, 3623 -> ms
+    if len(parts) == 2:
+        return (int(parts[0]) * 60 + float(parts[1])) * 1000.0
+    if len(parts) == 3:
+        return (int(parts[0]) * 3600 + int(parts[1]) * 60 + float(parts[2])) * 1000.0
+    raise ValueError(f"无法解析时间: {text}")
+
+
+def clip_id_for(video: Path) -> str:
+    # Strip the upload timestamp prefix so uploaded and absolute-path copies of
+    # the same clip share one working directory (and keep the same video_url).
+    stem = re.sub(r"^\d+_", "", video.stem)
+    return re.sub(r"[^A-Za-z0-9_-]", "_", stem)[:48]
+
+
+def safe_path(base: Path, rel: str) -> Path:
+    p = (base / rel).resolve()
+    if not str(p).startswith(str(base.resolve())):
+        raise ValueError("path outside workspace")
+    return p
+
+
+def resolve_video(video_arg: str) -> Path:
+    if isinstance(video_arg, str) and video_arg.startswith("/work/"):
+        return safe_path(WORK_ROOT, urllib.parse.unquote(video_arg[len("/work/"):]))
+    return Path(video_arg)
+
+
+def run_extract(video: Path, start_ms: float, end_ms: float, count: int,
+                auto_pose: bool, scale: int = 4, video_url: str = "",
+                silhouette_fit: bool = True) -> dict:
+    if not video.exists():
+        raise FileNotFoundError(video)
+    if not video_url:
+        try:
+            rel = video.resolve().relative_to(UPLOAD_DIR.resolve())
+            video_url = "/work/uploads/" + urllib.parse.quote(rel.as_posix())
+        except ValueError:
+            pass
+    if count < 1 or count > 200:
+        raise ValueError("抽帧个数需在 1..200 之间")
+    if end_ms < start_ms:
+        raise ValueError("结束时间不能早于开始时间")
+
+    work = WORK_ROOT / clip_id_for(video)
+    work.mkdir(parents=True, exist_ok=True)
+    times = ([start_ms] if count == 1 else
+             [start_ms + (end_ms - start_ms) * i / (count - 1) for i in range(count)])
+    extracted = extract_exact_frames(video, times, work)
+    frames = []
+    for i, (raw, actual_ms) in enumerate(extracted):
+        t_ms = actual_ms
+        with Image.open(raw) as im:
+            w, h = im.size
+            up = im.resize((w * scale, h * scale), Image.Resampling.LANCZOS)
+        grid = draw_grid(up, t_ms, i)
+        grid.save(work / f"frame_{i:02d}_grid.png")
+        est = pose_estimate.estimate_pose(raw) if auto_pose else {
+            "keypoints": empty_pose(), "facing": "right", "detected": False, "confidence": 0.0}
+        entry = {
+            "index": i,
+            "timestamp_ms": round(t_ms, 3),
+            "raw": str(raw),
+            "grid": str(work / f"frame_{i:02d}_grid.png"),
+            "overlay": str(work / f"preview_{i:02d}.png"),
+            "size": [w, h],
+            "grid_size": list(up.size),
+            "keypoints": est["keypoints"],
+            "facing": est["facing"],
+            "detected": est["detected"],
+            "confidence": est.get("confidence", 0.0),
+            "vis": est.get("vis"),
+            "z": est.get("z"),
+            "near_side": est.get("near_side"),
+        }
+        frames.append(entry)
+        draw_pose(up, entry["keypoints"], entry["facing"]).save(entry["overlay"])
+
+    if auto_pose:
+        pose_estimate.fill_missing_poses(frames)
+        pose_estimate.silhouette_refine_sequence(frames, enable=silhouette_fit)
+        pose_estimate.temporal_refine(frames)
+        for entry in frames:
+            with Image.open(entry["grid"]) as gim:
+                draw_pose(gim, entry["keypoints"], entry["facing"]).save(entry["overlay"])
+            entry["warnings"] = sanity_check(entry["keypoints"])
+            if "inherited_from" in entry:
+                entry["warning"] = f"未检测到，沿用第 {entry['inherited_from']} 帧"
+
+    # Solve fixed-bone-length 3D joints with one shared camera scale for the clip.
+    solved3d = pose3d.solve_3d_sequence(frames, in_place=True) if auto_pose else []
+    for entry, p3 in zip(frames, solved3d):
+        entry["pose3d"] = p3
+        entry["keypoints3d"] = p3["joints"]
+
+    poses = {
+        "video": str(video),
+        "video_url": video_url,
+        "start_ms": start_ms,
+        "end_ms": end_ms,
+        "count": count,
+        "fps": probe_fps(video) or 24,
+        "near_side": frames[0].get("near_side") if frames else None,
+        "rig3d": pose3d.rig_info(),
+        "frames": [
+            {"index": f["index"], "timestamp_ms": f["timestamp_ms"],
+             "facing": f["facing"], "detected": f["detected"],
+             "keypoints": f["keypoints"],
+             "pose3d": f.get("pose3d"), "keypoints3d": f.get("keypoints3d")}
+            for f in frames
+        ],
+    }
+    (work / "poses.json").write_text(json.dumps(poses, ensure_ascii=False, indent=2), encoding="utf-8")
+    (work / "manifest.json").write_text(json.dumps({"frames": [
+        {"index": f["index"], "timestamp_ms": f["timestamp_ms"], "raw": f["raw"],
+         "grid": f["grid"], "size": f["size"], "grid_size": f["grid_size"]}
+        for f in frames]}, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    return {
+        "work_dir": str(work),
+        "poses_path": str(work / "poses.json"),
+        "video_url": video_url,
+        "start_ms": start_ms,
+        "end_ms": end_ms,
+        "frames": [
+            {"index": f["index"], "timestamp_ms": f["timestamp_ms"],
+             "detected": f["detected"], "confidence": f.get("confidence", 0.0),
+             "facing": f["facing"], "warnings": f.get("warnings", []),
+             "warning": f.get("warning", ""),
+             "raw_url": f"/work/{work.name}/frame_{f['index']:02d}.png",
+             "size": f["size"],
+             "grid_url": f"/work/{work.name}/frame_{f['index']:02d}_grid.png",
+            "overlay_url": f"/work/{work.name}/preview_{f['index']:02d}.png",
+            "keypoints": f["keypoints"],
+            "pose3d": f.get("pose3d"), "keypoints3d": f.get("keypoints3d")}
+            for f in frames
+        ],
+    }
+
+
+def solve_3d_for_frame(keypoints: dict, facing: str, meta: dict | None,
+                       first_pelvis_u: float) -> dict:
+    """Solve 3D for one edited 2D frame, keeping the clip's shared scale if known."""
+    if meta and meta.get("scale"):
+        ground_v = max(float(keypoints[k][1]) for k in ("ankle_l", "ankle_r", "toe_l", "toe_r"))
+        P, _err = pose3d._solve_3d_fixed_scale(
+            keypoints, float(meta["scale"]), facing, 0.0,
+            float(meta.get("u0", first_pelvis_u)), ground_v)
+        P[:, 0] -= P[pose3d._JIDX["pelvis"], 0]
+        return {
+            "joints": pose3d.joint_dict(P),
+            "scale": float(meta["scale"]),
+            # Per-frame pelvis u keeps 2D <-> 3D back-projection consistent.
+            "u0": round(float(keypoints["pelvis"][0]), 5),
+            "ground_v": round(ground_v, 5),
+            "facing": facing,
+            "bone_error": round(pose3d.max_bone_error(P), 6),
+        }
+    return pose3d.solve_3d_from_2d(keypoints, facing, in_place=True,
+                                   first_pelvis_u=float(keypoints["pelvis"][0]))
+
+
+def load_work_result(work: Path) -> dict:
+    poses_path = work / "poses.json"
+    poses = json.loads(poses_path.read_text(encoding="utf-8"))
+    if not poses.get("rig3d"):
+        poses["rig3d"] = pose3d.rig_info()
+    if any(not pf.get("keypoints3d") for pf in poses["frames"]):
+        solved = pose3d.solve_3d_sequence(
+            [{"keypoints": pf["keypoints"], "facing": pf.get("facing", "right")}
+             for pf in poses["frames"]], in_place=True)
+        for pf, p3 in zip(poses["frames"], solved):
+            if not pf.get("keypoints3d"):
+                pf["pose3d"] = p3
+                pf["keypoints3d"] = p3["joints"]
+        poses_path.write_text(json.dumps(poses, ensure_ascii=False, indent=2), encoding="utf-8")
+    frames = []
+    for pf in poses["frames"]:
+        i = pf["index"]
+        frames.append({
+            "index": i, "timestamp_ms": pf["timestamp_ms"],
+            "detected": pf.get("detected", True), "confidence": pf.get("confidence", 1.0),
+            "facing": pf.get("facing", "right"), "warnings": sanity_check(pf["keypoints"]),
+            "warning": "", "raw_url": f"/work/{work.name}/frame_{i:02d}.png",
+            "grid_url": f"/work/{work.name}/frame_{i:02d}_grid.png",
+            "overlay_url": f"/work/{work.name}/preview_{i:02d}.png",
+            "keypoints": pf["keypoints"],
+            "pose3d": pf.get("pose3d"), "keypoints3d": pf.get("keypoints3d"),
+        })
+    video_url = poses.get("video_url", "")
+    if not video_url and poses.get("video"):
+        src = Path(poses["video"])
+        for cand in UPLOAD_DIR.glob("*_" + src.name):
+            video_url = "/work/uploads/" + urllib.parse.quote(cand.name)
+            break
+    return {"work_dir": str(work), "poses_path": str(work / "poses.json"),
+            "video_url": video_url,
+            "last_polish": poses.get("last_polish"),
+            "manual_edits": poses.get("manual_edits", {}),
+            "start_ms": poses.get("start_ms", frames[0]["timestamp_ms"] if frames else 0),
+            "end_ms": poses.get("end_ms", frames[-1]["timestamp_ms"] if frames else 0),
+            "frames": frames}
+
+
+def swap_lr_2d(kp: dict) -> dict:
+    """Swap every left/right 2D keypoint pair."""
+    out = {}
+    for k, v in kp.items():
+        if k.endswith("_l"):
+            out[k[:-2] + "_r"] = list(v)
+        elif k.endswith("_r"):
+            out[k[:-2] + "_l"] = list(v)
+        else:
+            out[k] = list(v)
+    return out
+
+
+def swap_sides(work: Path, scope: str = "frame", index: int = 0) -> dict:
+    """Flip the global left/right interpretation of one frame or the whole clip."""
+    poses_path = work / "poses.json"
+    poses = json.loads(poses_path.read_text(encoding="utf-8"))
+    frames = poses["frames"]
+    if not frames:
+        raise ValueError("no frames")
+    targets = range(len(frames)) if scope == "all" else [index]
+    first_u = float(frames[0]["keypoints"]["pelvis"][0])
+    for i in targets:
+        if i < 0 or i >= len(frames):
+            raise ValueError("frame index out of range")
+        pf = frames[i]
+        kp = swap_lr_2d(pf["keypoints"])
+        solved = solve_3d_for_frame(kp, pf["facing"], pf.get("pose3d"), first_u)
+        pf["keypoints"] = kp
+        pf["pose3d"] = solved
+        pf["keypoints3d"] = solved["joints"]
+        with Image.open(work / f"frame_{i:02d}_grid.png") as im:
+            draw_pose(im, kp, pf["facing"]).save(work / f"preview_{i:02d}.png")
+    # Left/right identity flips, so old hand-edit protection no longer applies.
+    manual = poses.get("manual_edits", {})
+    if scope == "all":
+        poses["manual_edits"] = {}
+    else:
+        manual.pop(str(index), None)
+    poses_path.write_text(json.dumps(poses, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"swapped": list(targets), "frames": len(frames)}
+
+
+def save_pose_and_overlay(work: Path, index: int, keypoints: dict | None, facing: str,
+                          keypoints3d: dict | None = None, mode: str = "2d",
+                          lock_bones: bool = True, edited: list[str] | None = None) -> dict:
+    """Persist a 2D or 3D edit and keep the other representation synchronized."""
+    poses_path = work / "poses.json"
+    poses = json.loads(poses_path.read_text(encoding="utf-8"))
+    if index < 0 or index >= len(poses["frames"]):
+        raise ValueError("frame index out of range")
+    pf = poses["frames"][index]
+    meta = pf.get("pose3d")
+    first_u = float(poses["frames"][0]["keypoints"]["pelvis"][0])
+
+    if mode == "3d":
+        if not keypoints3d:
+            raise ValueError("3D 模式缺少 keypoints3d")
+        J3 = pose3d.enforce_bone_lengths(keypoints3d, edited) if lock_bones else dict(keypoints3d)
+        if not meta:
+            meta = {"scale": 3.7, "u0": first_u, "ground_v": 0.7, "facing": facing}
+        meta = dict(meta)
+        meta["facing"] = facing
+        J2 = pose3d.project_3d_to_2d(J3, meta)
+        pf["keypoints3d"] = J3
+        pf["pose3d"] = meta
+        pf["keypoints"] = J2
+        keypoints = J2
+    else:
+        if not keypoints:
+            raise ValueError("2D 模式缺少 keypoints")
+        missing = [k for k in KEYPOINTS if k not in keypoints]
+        if missing:
+            raise ValueError(f"missing keypoints: {missing}")
+        pf["keypoints"] = keypoints
+        solved = solve_3d_for_frame(keypoints, facing, meta, first_u)
+        pf["pose3d"] = solved
+        pf["keypoints3d"] = solved["joints"]
+        J3 = solved["joints"]
+        meta = solved
+
+    pf["facing"] = facing
+    pf["detected"] = True
+    if edited:
+        # Remember which points the user deliberately dragged/typed so the
+        # post-edit polish can freeze them exactly (2D and 3D namespaces).
+        manual = poses.setdefault("manual_edits", {})
+        keys = set(manual.get(str(index), [])) | pose3d.expand_edit_keys(edited)
+        manual[str(index)] = sorted(keys)
+    poses_path.write_text(json.dumps(poses, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    with Image.open(work / f"frame_{index:02d}_grid.png") as im:
+        draw_pose(im, keypoints, facing).save(work / f"preview_{index:02d}.png")
+    return {"warnings": sanity_check(keypoints),
+            "overlay_url": f"/work/{work.name}/preview_{index:02d}.png",
+            "keypoints": keypoints, "keypoints3d": J3, "pose3d": meta,
+            "bone_error": pose3d.max_bone_error(J3)}
+
+
+def _redraw_previews(work: Path, frames: list[dict], indices=None) -> None:
+    for i in (range(len(frames)) if indices is None else indices):
+        grid = work / f"frame_{i:02d}_grid.png"
+        if grid.exists():
+            with Image.open(grid) as im:
+                draw_pose(im, frames[i]["keypoints"],
+                          frames[i].get("facing", "right")).save(work / f"preview_{i:02d}.png")
+
+
+def polish_poses(work: Path, scope: str = "all", strength: str = "conservative",
+                 index: int = 0, freeze_all_2d: bool = False) -> dict:
+    """Post-manual-edit polish with automatic backup and one-click undo."""
+    poses_path = work / "poses.json"
+    poses = json.loads(poses_path.read_text(encoding="utf-8"))
+    src = poses["frames"]
+    if not src:
+        raise ValueError("没有可微调的帧")
+    if scope not in ("all", "frame"):
+        raise ValueError(f"未知微调范围: {scope}")
+    if strength not in ("conservative", "standard"):
+        raise ValueError(f"未知微调强度: {strength}")
+    if scope == "frame" and not (0 <= index < len(src)):
+        raise ValueError("frame index out of range")
+
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    backup = work / f"poses_polish_backup_{stamp}.json"
+    n = 1
+    while backup.exists():
+        backup = work / f"poses_polish_backup_{stamp}_{n}.json"
+        n += 1
+    shutil.copy2(poses_path, backup)
+
+    solved_frames, report = pose3d.polish_sequence(
+        [{"keypoints": f["keypoints"], "keypoints3d": f["keypoints3d"],
+          "pose3d": f.get("pose3d"), "facing": f.get("facing", "right")}
+         for f in src],
+        manual_edits=poses.get("manual_edits", {}),
+        strength=strength, scope=scope, index=index,
+        freeze_all_2d=freeze_all_2d)
+
+    for pf, sf in zip(src, solved_frames):
+        pf["keypoints"] = sf["keypoints"]
+        pf["keypoints3d"] = sf["keypoints3d"]
+        pf["pose3d"] = sf["pose3d"]
+        pf["warnings"] = sanity_check(sf["keypoints"])
+
+    notes = []
+    report["freeze_all_2d"] = freeze_all_2d
+    report["manual_frames"] = sorted(int(k) for k in poses.get("manual_edits", {}))
+    if not poses.get("manual_edits") and not freeze_all_2d:
+        notes.append("尚无手工编辑记录；若有升级前已调好的点，请勾选「冻结全部 2D 点」或点「回退微调」")
+    if report["bone_error_after"] > 0.001 and poses.get("manual_edits"):
+        notes.append("残余骨长误差由手工锁定的关节造成，已优先保留手工意图")
+    if report["jump_fixes"]:
+        notes.append("已修正未手工编辑关节的孤立跳变")
+    report["notes"] = notes
+
+    poses["last_polish"] = {
+        "backup": backup.name,
+        "at": stamp,
+        "scope": scope,
+        "strength": strength,
+        "report": report,
+    }
+    poses_path.write_text(json.dumps(poses, ensure_ascii=False, indent=2), encoding="utf-8")
+    _redraw_previews(work, src, report["changed_frames"])
+    return {"report": report, "backup": backup.name, "last_polish": poses["last_polish"]}
+
+
+def _next_polish_backup(work: Path, poses_path: Path) -> Path:
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    backup = work / f"poses_polish_backup_{stamp}.json"
+    n = 1
+    while backup.exists():
+        backup = work / f"poses_polish_backup_{stamp}_{n}.json"
+        n += 1
+    shutil.copy2(poses_path, backup)
+    return backup, stamp
+
+
+def anatomy_polish(work: Path, scope: str = "all", strength: str = "standard",
+                   index: int = 0, freeze_all_2d: bool = False,
+                   allow_manual: bool = False, categories: Any = None,
+                   max_manual_shift: float = 0.02) -> dict:
+    """Human-body consistency polish (shoulder/head/leg proportions, X/O legs,
+    arm swing) with the same backup / chained-undo contract as polish_poses."""
+    poses_path = work / "poses.json"
+    poses = json.loads(poses_path.read_text(encoding="utf-8"))
+    src = poses["frames"]
+    if not src:
+        raise ValueError("没有可微调的帧")
+    if scope not in ("all", "frame"):
+        raise ValueError(f"未知微调范围: {scope}")
+    if strength not in ("conservative", "standard"):
+        raise ValueError(f"未知微调强度: {strength}")
+    if scope == "frame" and not (0 <= index < len(src)):
+        raise ValueError("frame index out of range")
+
+    backup, stamp = _next_polish_backup(work, poses_path)
+    solved_frames, report = pose3d.anatomy_polish_sequence(
+        [{"keypoints": f["keypoints"], "keypoints3d": f["keypoints3d"],
+          "pose3d": f.get("pose3d"), "facing": f.get("facing", "right")}
+         for f in src],
+        manual_edits=poses.get("manual_edits", {}),
+        strength=strength, scope=scope, index=index,
+        freeze_all_2d=freeze_all_2d, allow_manual=allow_manual,
+        categories=categories, max_manual_shift=max_manual_shift)
+
+    for pf, sf in zip(src, solved_frames):
+        pf["keypoints"] = sf["keypoints"]
+        pf["keypoints3d"] = sf["keypoints3d"]
+        pf["pose3d"] = sf["pose3d"]
+        pf["warnings"] = sanity_check(sf["keypoints"])
+
+    notes = []
+    if freeze_all_2d and not allow_manual:
+        notes.append("已冻结全部 2D 点：仅修正深度 Y 与派生关节，2D 上的甩臂幅度不会改变")
+    if allow_manual:
+        notes.append(f"人体约束优先：手工点允许限幅修正（3D ≤{max_manual_shift}m / 2D ≤0.012），可一键回退")
+    if not poses.get("manual_edits") and not freeze_all_2d:
+        notes.append("尚无手工编辑记录；升级前已调好的点请勾选「冻结全部 2D 点」")
+    if report["after"]["knee_lateral_max"]["max"] > 0.02:
+        notes.append("仍有较大 X/O 腿侧偏，可改用「标准」强度或全段范围")
+    report["notes"] = notes
+
+    poses["last_polish"] = {
+        "backup": backup.name, "at": stamp, "mode": "anatomy",
+        "scope": scope, "strength": strength, "report": report,
+    }
+    poses_path.write_text(json.dumps(poses, ensure_ascii=False, indent=2), encoding="utf-8")
+    _redraw_previews(work, src, report["changed_frames"])
+    return {"report": report, "backup": backup.name, "last_polish": poses["last_polish"]}
+
+
+def undo_polish(work: Path) -> dict:
+    """Restore the exact poses.json from the last polish backup."""
+    poses_path = work / "poses.json"
+    poses = json.loads(poses_path.read_text(encoding="utf-8"))
+    last = poses.get("last_polish")
+    if not last or not last.get("backup"):
+        raise ValueError("没有可回退的微调记录")
+    backup = work / last["backup"]
+    if not backup.is_file():
+        raise FileNotFoundError(f"微调备份不存在: {backup.name}")
+    restored = json.loads(backup.read_text(encoding="utf-8"))
+    poses_path.write_text(json.dumps(restored, ensure_ascii=False, indent=2), encoding="utf-8")
+    _redraw_previews(work, restored["frames"])
+    prev = restored.get("last_polish")
+    return {"restored_from": backup.name,
+            "remaining_undo": bool(prev and prev.get("backup")),
+            "last_polish": prev}
+
+
+def run_bake(work: Path, action_name: str, in_place: bool, fps: float,
+             blend_path: Path, hand_pose: str = "fist") -> dict:
+    if not blend_path.exists():
+        raise FileNotFoundError(f"blend 不存在: {blend_path}")
+    poses_path = work / "poses.json"
+    pose_data = json.loads(poses_path.read_text(encoding="utf-8"))
+    validate_poses_data(pose_data)
+    for i, pf in enumerate(pose_data["frames"]):
+        if pf.get("keypoints3d"):
+            continue
+        kp = pf["keypoints"]
+        h = abs(kp["head_top"][1] - (kp["ankle_l"][1] + kp["ankle_r"][1]) * 0.5)
+        if h < 0.02:
+            raise ValueError(f"第 {i} 帧关键点无效（头-踝高度 {h:.3f}），请先拖拽修正或复制相邻帧")
+
+    # One-time backup before touching the user's .blend
+    backup = blend_path.with_name(blend_path.stem + "_before_pose_ui.blend")
+    if not backup.exists():
+        shutil.copy2(blend_path, backup)
+
+    cmd = [
+        str(BLENDER_EXE), "--background", str(blend_path),
+        "--python", str(TOOLS_DIR / "bake_poses_to_blender.py"),
+        "--",
+        "--poses", str(poses_path),
+        "--out", str(blend_path),
+        "--fps", str(fps),
+        "--action-name", action_name,
+        "--root-motion" if not in_place else "--in-place",
+        "--hand-pose", hand_pose,
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=180)
+    lines = (proc.stdout + "\n" + proc.stderr).splitlines()
+    ok = proc.returncode == 0 and "Action '" in proc.stdout
+    return {"ok": ok, "returncode": proc.returncode, "log": "\n".join(lines[-40:]),
+            "blend_path": str(blend_path), "backup": str(backup), "action_name": action_name}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        sys.stderr.write("[ui] " + (fmt % args) + "\n")
+
+    def _send(self, code: int, data: bytes, ctype: str = "application/json; charset=utf-8"):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _json(self, obj, code: int = 200):
+        self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"))
+
+    def _body(self) -> bytes:
+        n = int(self.headers.get("Content-Length", "0"))
+        return self.rfile.read(n) if n else b""
+
+    def _json_body(self) -> dict:
+        return json.loads(self._body().decode("utf-8"))
+
+    def do_GET(self):
+        url = urllib.parse.urlparse(self.path)
+        if url.path in ("/", "/index.html"):
+            self._send(200, (UI_DIR / "index.html").read_bytes(), "text/html; charset=utf-8")
+            return
+        if url.path == "/api/last":
+            dirs = sorted([p for p in WORK_ROOT.iterdir() if p.is_dir() and (p / "poses.json").exists()],
+                          key=lambda p: p.stat().st_mtime, reverse=True)
+            if not dirs:
+                self._json({"frames": []})
+            else:
+                self._json(load_work_result(dirs[0]))
+            return
+        if url.path == "/api/rig3d":
+            self._json(pose3d.rig_info())
+            return
+        if url.path.startswith("/vendor/"):
+            rel = urllib.parse.unquote(url.path[len("/vendor/"):])
+            try:
+                p = safe_path(UI_DIR / "vendor", rel)
+                if not p.is_file():
+                    self._json({"error": "not found"}, 404)
+                    return
+                ctype = "text/javascript; charset=utf-8" if p.suffix == ".js" else "application/octet-stream"
+                self._send(200, p.read_bytes(), ctype)
+            except Exception as exc:
+                self._json({"error": str(exc)}, 400)
+            return
+        if url.path == "/api/status":
+            self._json({
+                "blend": str(DEFAULT_BLEND),
+                "blend_exists": DEFAULT_BLEND.exists(),
+                "blender": str(BLENDER_EXE),
+                "blender_exists": BLENDER_EXE.exists(),
+                "pose_model": pose_estimate.MODEL_PATH.exists(),
+                "ffmpeg": FFMPEG,
+            })
+            return
+        if url.path.startswith("/work/"):
+            rel = urllib.parse.unquote(url.path[len("/work/"):])
+            try:
+                p = safe_path(WORK_ROOT, rel)
+                if not p.is_file():
+                    self._json({"error": "not found"}, 404)
+                    return
+                ctype = ("video/mp4" if p.suffix.lower() == ".mp4" else
+                         "image/png" if p.suffix.lower() == ".png" else
+                         "application/octet-stream")
+                data = p.read_bytes()
+                rng = self.headers.get("Range", "")
+                m = re.fullmatch(r"bytes=(\d*)-(\d*)", rng.strip()) if rng.startswith("bytes=") else None
+                if m:
+                    start = int(m.group(1)) if m.group(1) else 0
+                    end = min(int(m.group(2)) if m.group(2) else len(data) - 1, len(data) - 1)
+                    chunk = data[start:end + 1]
+                    self.send_response(206)
+                    self.send_header("Content-Type", ctype)
+                    self.send_header("Content-Length", str(len(chunk)))
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
+                    self.send_header("Accept-Ranges", "bytes")
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(chunk)
+                else:
+                    self._send(200, data, ctype)
+            except Exception as exc:
+                self._json({"error": str(exc)}, 400)
+            return
+        self._json({"error": "not found"}, 404)
+
+    def do_POST(self):
+        url = urllib.parse.urlparse(self.path)
+        try:
+            if url.path == "/api/upload":
+                name = urllib.parse.unquote(self.headers.get("X-Filename", "video.mp4"))
+                name = re.sub(r"[^A-Za-z0-9._\u4e00-\u9fff-]", "_", name)
+                UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+                dest = UPLOAD_DIR / f"{int(time.time())}_{name}"
+                dest.write_bytes(self._body())
+                self._json({"video": str(dest), "name": name, "size": dest.stat().st_size,
+                            "video_url": f"/work/uploads/{dest.name}"})
+                return
+
+            if url.path == "/api/extract":
+                b = self._json_body()
+                pose_estimate.set_enhance(bool(b.get("enhance", True)))
+                res = run_extract(resolve_video(b["video"]), parse_time_ms(b["start"]),
+                                  parse_time_ms(b["end"]), int(b["count"]),
+                                  bool(b.get("auto_pose", True)), int(b.get("scale", 4)),
+                                  str(b.get("video_url", "")),
+                                  bool(b.get("silhouette_fit", True)))
+                self._json(res)
+                return
+
+            if url.path == "/api/update_pose":
+                b = self._json_body()
+                res = save_pose_and_overlay(
+                    Path(b["work_dir"]), int(b["index"]),
+                    b.get("keypoints"), b.get("facing", "right"),
+                    keypoints3d=b.get("keypoints3d"),
+                    mode=b.get("mode", "2d"),
+                    lock_bones=bool(b.get("lock_bones", True)),
+                    edited=b.get("edited"))
+                self._json(res)
+                return
+
+            if url.path == "/api/swap_sides":
+                b = self._json_body()
+                res = swap_sides(Path(b["work_dir"]), b.get("scope", "frame"),
+                                 int(b.get("index", 0)))
+                self._json(res)
+                return
+
+            if url.path == "/api/polish":
+                b = self._json_body()
+                res = polish_poses(Path(b["work_dir"]), b.get("scope", "all"),
+                                   b.get("strength", "conservative"), int(b.get("index", 0)),
+                                   bool(b.get("freeze_all_2d", False)))
+                self._json(res)
+                return
+
+            if url.path == "/api/polish_undo":
+                b = self._json_body()
+                res = undo_polish(Path(b["work_dir"]))
+                self._json(res)
+                return
+
+            if url.path == "/api/anatomy_audit":
+                b = self._json_body()
+                poses = json.loads((Path(b["work_dir"]) / "poses.json").read_text(encoding="utf-8"))
+                self._json(pose3d.anatomy_audit(poses["frames"]))
+                return
+
+            if url.path == "/api/anatomy_polish":
+                b = self._json_body()
+                res = anatomy_polish(
+                    Path(b["work_dir"]), b.get("scope", "all"),
+                    b.get("strength", "standard"), int(b.get("index", 0)),
+                    bool(b.get("freeze_all_2d", False)),
+                    bool(b.get("allow_manual", False)),
+                    b.get("categories"), float(b.get("max_manual_shift", 0.02)))
+                self._json(res)
+                return
+
+            if url.path == "/api/bake":
+                b = self._json_body()
+                res = run_bake(Path(b["work_dir"]), b.get("action_name", "InsideBoy_VideoMotion"),
+                               bool(b.get("in_place", True)), float(b.get("fps", 24)),
+                               Path(b.get("blend_path") or str(DEFAULT_BLEND)),
+                               b.get("hand_pose", "fist"))
+                self._json(res)
+                return
+
+            self._json({"error": "not found"}, 404)
+        except Exception as exc:
+            self._json({"error": f"{type(exc).__name__}: {exc}"}, 400)
+
+
+def main():
+    WORK_ROOT.mkdir(parents=True, exist_ok=True)
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    port = int(os.environ.get("POSE_UI_PORT", "8766"))
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    print(f"InsideBoy Pose UI: http://127.0.0.1:{port}")
+    print(f"Target blend: {DEFAULT_BLEND}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
