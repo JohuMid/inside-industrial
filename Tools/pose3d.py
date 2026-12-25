@@ -77,12 +77,15 @@ EDGES: list[tuple[str, str, str]] = [
     ("shoulder_r", "elbow_r", "UpperArm.R"),
     ("elbow_r", "wrist_r", "Forearm.R"),
     ("wrist_r", "hand_end_r", "Hand.R"),
-    ("pelvis", "hip_l", "HipOffset.L"),
+    # Blender's InsideBoy_Armature has no HipOffset bones: Thigh.L/R are direct
+    # children of Pelvis and their heads can be offset laterally in pose space.
+    # Keeping pelvis->hip as a rigid length edge locked hip width to 0.1057 m
+    # (59% of shoulder width) and caused the opposite hip to snap back when
+    # either hip was dragged.  They stay in DISPLAY_EDGES for rendering only.
     ("hip_l", "knee_l", "Thigh.L"),
     ("knee_l", "ankle_l", "Shin.L"),
     ("ankle_l", "toe_base_l", "Foot.L"),
     ("toe_base_l", "toe_end_l", "Toe.L"),
-    ("pelvis", "hip_r", "HipOffset.R"),
     ("hip_r", "knee_r", "Thigh.R"),
     ("knee_r", "ankle_r", "Shin.R"),
     ("ankle_r", "toe_base_r", "Foot.R"),
@@ -96,8 +99,24 @@ for _a, _b, _bone in EDGES:
     else:
         _len = float(np.linalg.norm(np.array(REST3D[_b]) - np.array(REST3D[_a])))
     EDGE_LENGTHS.append((_a, _b, _len))
-BONE_LENGTHS["HipOffset.L"] = EDGE_LENGTHS[13][2]
-BONE_LENGTHS["HipOffset.R"] = EDGE_LENGTHS[18][2]
+# Human hip width ≈ 0.80–0.85 of shoulder width (rest 0.1057 / 0.1791 = 0.59
+# was visibly too narrow).  Lateral half-width used as the default target.
+_HIP_TARGET_HALF = 0.074
+
+# Body-relative bounds for interactive hip edits.  There is no rigid pelvis->hip
+# bone, so without these limits a dragged hip can be placed anywhere (and the
+# leg chain just stretches after it).  All bounds scale with the CURRENT frame's
+# shoulder width, so they follow the character's proportions rather than the
+# rest skeleton.  Values are chosen to cover all existing hand-adjusted frames.
+HIP_RATIO_MIN = 0.65       # min total hip width / shoulder width
+HIP_RATIO_MAX = 1.15       # max total hip width / shoulder width
+HIP_X_RATIO = 0.75         # max |hip.x - pelvis.x| / shoulder_half
+HIP_Z_MIN_RATIO = -1.10    # min (hip.z - pelvis.z) / shoulder_half
+HIP_Z_MAX_RATIO = 0.30     # max (hip.z - pelvis.z) / shoulder_half
+HIP_MID_RATIO = 0.28       # max |hip midpoint - pelvis.y| / shoulder_half
+HIP_OPPOSITE_FOLLOW = 0.25 # fraction of lateral drag transferred to the other hip
+HIP_PELVIS_FOLLOW = 0.08   # fraction of lateral drag transferred to the pelvis
+HIP_PELVIS_MAX_SHIFT = 0.010
 
 ALL_JOINTS: tuple[str, ...] = tuple(REST3D.keys())
 _JIDX: dict[str, int] = {k: i for i, k in enumerate(ALL_JOINTS)}
@@ -158,8 +177,8 @@ _TARGET_Y: dict[str, float] = {
     "neck": 0.0, "head_base": 0.0, "head": 0.0, "head_top": 0.0,
     "shoulder_l": 0.085, "elbow_l": 0.095, "wrist_l": 0.105, "hand_end_l": 0.112,
     "shoulder_r": -0.085, "elbow_r": -0.095, "wrist_r": -0.105, "hand_end_r": -0.112,
-    "hip_l": 0.053, "knee_l": 0.064, "ankle_l": 0.082, "toe_base_l": 0.089, "toe_end_l": 0.093,
-    "hip_r": -0.053, "knee_r": -0.064, "ankle_r": -0.082, "toe_base_r": -0.089, "toe_end_r": -0.093,
+    "hip_l": 0.074, "knee_l": 0.078, "ankle_l": 0.080, "toe_base_l": 0.085, "toe_end_l": 0.088,
+    "hip_r": -0.074, "knee_r": -0.078, "ankle_r": -0.080, "toe_base_r": -0.085, "toe_end_r": -0.088,
 }
 
 GROUND_Z = REST3D["toe_end_l"][2]
@@ -193,12 +212,14 @@ def _rodrigues(axis: np.ndarray, angle: float) -> np.ndarray:
     return np.eye(3) + math.sin(angle) * K + (1.0 - math.cos(angle)) * (K @ K)
 
 
-def _rigid_hips(P: np.ndarray, strength: float = 1.0, skip: tuple[str, ...] = ()) -> None:
-    """Thigh heads are rigidly attached to the Pelvis bone in InsideBoy_Armature.
+def _rigid_hips(P: np.ndarray, strength: float = 1.0, skip: tuple[str, ...] = (),
+                base: np.ndarray | None = None) -> None:
+    """Thigh heads follow Pelvis rotation while keeping their *current* offset.
 
-    Pelvis rotation is determined by the pelvis->pelvis_tail direction; hip_l/r
-    must follow that rotation instead of being free-floating 3D points.
-    Sides explicitly edited by the user are skipped so their input is honored.
+    Pelvis rotation is determined by the pelvis->pelvis_tail direction.  The
+    offset from pelvis to each hip is taken from `base` (default: P itself),
+    NOT from the rest skeleton, so a hip width / position the user adjusted
+    never snaps back when the other side or pelvis is edited.
     """
     ip, it = _JIDX["pelvis"], _JIDX["pelvis_tail"]
     d = P[it] - P[ip]
@@ -210,11 +231,12 @@ def _rigid_hips(P: np.ndarray, strength: float = 1.0, skip: tuple[str, ...] = ()
     axis = np.cross(z, dn)
     ang = math.atan2(float(np.linalg.norm(axis)), float(np.dot(z, dn)))
     R = _rodrigues(axis, ang)
+    B = P if base is None else base
     for s in ("l", "r"):
         if f"hip_{s}" in skip:
             continue
         ih = _JIDX[f"hip_{s}"]
-        want = P[ip] + R @ (_REST_VEC[ih] - _REST_VEC[ip])
+        want = P[ip] + R @ (B[ih] - B[ip])
         P[ih] += strength * (want - P[ih])
 
 
@@ -247,20 +269,23 @@ def _project_lengths(P: np.ndarray, anchor_w: np.ndarray, iters: int = 100,
                      root_pin: bool = True,
                      rigid_hips: bool = False,
                      hip_skip: tuple[str, ...] = (),
-                     pin_joints: tuple[str, ...] = ()) -> np.ndarray:
+                     pin_joints: tuple[str, ...] = (),
+                     hip_base: np.ndarray | None = None) -> np.ndarray:
     """Position-based dynamics: soft anchors + exact bone distance constraints.
 
     `target` holds desired X/Z/Y positions; `anchor_w` >= 0 pulls towards it.
     The pelvis root has zero inverse mass so it stays fixed during iterations.
-    `pin_joints` are also given zero inverse mass (user-edited joints).
+    `pin_joints` are frozen bit-exact at their input positions (user-edited).
     """
     P = P.copy()
     n = len(ALL_JOINTS)
     inv_mass = np.ones(n, dtype=np.float64)
     if root_pin:
         inv_mass[_JIDX["pelvis"]] = 0.0
-    for k in pin_joints:
-        inv_mass[_JIDX[k]] = 0.0
+    pin_idx = [_JIDX[k] for k in pin_joints if k in _JIDX]
+    for i in pin_idx:
+        inv_mass[i] = 0.0
+    pin_snapshot = P[pin_idx].copy() if pin_idx else None
     tgt = _Y_VEC if target is None else target
     for _ in range(iters):
         # Soft anchor / depth regularization
@@ -291,7 +316,9 @@ def _project_lengths(P: np.ndarray, anchor_w: np.ndarray, iters: int = 100,
         # Toe tips are unanchored; give Foot/Toe distinct, natural directions.
         _derive_toe_tips(P)
         if rigid_hips:
-            _rigid_hips(P, skip=hip_skip)
+            _rigid_hips(P, skip=hip_skip, base=hip_base)
+        if pin_snapshot is not None:
+            P[pin_idx] = pin_snapshot
     return P
 
 
@@ -418,8 +445,13 @@ def solve_3d_from_2d(kp: dict[str, list[float]], facing: str = "right",
 
 
 def _solve_3d_fixed_scale(kp: dict[str, list[float]], scale: float, facing: str,
-                          root_x: float, u0: float, ground_v: float) -> tuple[np.ndarray, float]:
-    """Solve one frame with a prescribed meters-per-normalized-unit scale."""
+                          root_x: float, u0: float, ground_v: float,
+                          preserve: dict[str, np.ndarray] | None = None) -> tuple[np.ndarray, float]:
+    """Solve one frame with a prescribed meters-per-normalized-unit scale.
+
+    `preserve` pins already hand-edited joints (e.g. hip_l/hip_r) exactly so a
+    later edit to the opposite side or another keypoint never resets them.
+    """
     u = lambda k: float(kp[k][0])
     v = lambda k: float(kp[k][1])
     facing_sign = 1.0 if facing == "right" else -1.0
@@ -441,11 +473,22 @@ def _solve_3d_fixed_scale(kp: dict[str, list[float]], scale: float, facing: str,
 
     P0 = _initial_layout({j3: tgt[_JIDX[j3]].copy() for j3 in KP2_TO_JOINT3.values()},
                          _REST_VEC.copy())
-    P = _project_lengths(P0, aw, iters=90, target=tgt, rigid_hips=True)
+    preserve = {k: np.asarray(v, dtype=np.float64).copy()
+                for k, v in (preserve or {}).items() if k in _JIDX}
+    for k, v in preserve.items():
+        P0[_JIDX[k]] = v
+    pin = tuple(preserve)
+    hip_skip = tuple(f"hip_{s}" for s in ("l", "r") if f"hip_{s}" in preserve)
+    kwargs = dict(rigid_hips=True, hip_skip=hip_skip, pin_joints=pin)
+    P = _project_lengths(P0, aw, iters=90, target=tgt, **kwargs)
     P = _ground_shift(P)
-    P = _project_lengths(P, aw, iters=40, alpha=0.25, beta=0.10, target=P, rigid_hips=True)
+    for k, v in preserve.items():
+        P[_JIDX[k]] = v
+    P = _project_lengths(P, aw, iters=40, alpha=0.25, beta=0.10, target=P, **kwargs)
     P = _ground_shift(P)
-    P = _project_lengths(P, np.zeros(len(ALL_JOINTS)), iters=60, alpha=0.0, beta=0.0, target=P, rigid_hips=True)
+    for k, v in preserve.items():
+        P[_JIDX[k]] = v
+    P = _project_lengths(P, np.zeros(len(ALL_JOINTS)), iters=60, alpha=0.0, beta=0.0, target=P, **kwargs)
     err = 0.0
     for k2, j3 in KP2_TO_JOINT3.items():
         i = _JIDX[j3]
@@ -506,11 +549,107 @@ def solve_3d_sequence(frames: list[dict[str, Any]], in_place: bool = True,
     return results
 
 
-def enforce_bone_lengths(joints3d: dict[str, Any], edited: list[str] | None = None) -> dict[str, Any]:
+def constrain_hip_drag(current: dict[str, Any], desired: dict[str, Any],
+                       edited: Any, preserve: Any = ()) -> dict[str, Any]:
+    """Limit a manual hip drag to body-relative anatomical bounds and couple joints.
+
+    `current` is the pose before the drag, `desired` has the dragged hip at the
+    cursor.  Because InsideBoy has no pelvis->hip bone, hip width is a pose-space
+    offset: we clamp it against the CURRENT frame's shoulder width and pelvis,
+    let the opposite hip follow part of a lateral change (unless it was already
+    hand-adjusted, in which case it stays pinned and only the dragged hip is
+    clamped relative to it), and let the pelvis follow slightly.  All bounds are
+    expressed relative to the current body so they never snap back to REST.
+    """
+    edited = set(expand_edit_keys(edited))
+    hip = next((k for k in ("hip_l", "hip_r") if k in edited), None)
+    if hip is None:
+        return desired
+    side = 1.0 if hip == "hip_l" else -1.0
+    other = "hip_r" if side > 0 else "hip_l"
+    preserve = set(expand_edit_keys(preserve))
+    cur = {k: np.asarray(v, dtype=np.float64) for k, v in current.items()}
+    out = {k: np.asarray(v, dtype=np.float64).copy() for k, v in desired.items()}
+    P = cur["pelvis"]
+    sh_w = float(np.linalg.norm(cur["shoulder_l"] - cur["shoulder_r"]))
+    sh_h = max(sh_w * 0.5, 0.04)
+    half_min, half_max = HIP_RATIO_MIN * sh_h, HIP_RATIO_MAX * sh_h
+    w_min, w_max = HIP_RATIO_MIN * sh_w, HIP_RATIO_MAX * sh_w
+    mid_lim = HIP_MID_RATIO * sh_h
+
+    P_des = out["pelvis"]
+    off = out[hip] - P_des
+    lat = float(np.clip(off[1] * side, half_min, half_max))
+    off[0] = float(np.clip(off[0], -HIP_X_RATIO * sh_h, HIP_X_RATIO * sh_h))
+    off[2] = float(np.clip(off[2], HIP_Z_MIN_RATIO * sh_h, HIP_Z_MAX_RATIO * sh_h))
+    cur_lat = float((cur[hip][1] - P[1]) * side)
+    cur_other_lat = float((cur[other][1] - P[1]) * (-side))
+    d_lat = lat - cur_lat
+
+    if other not in preserve:
+        o_off = cur[other] - P
+        o_lat = float(np.clip(cur_other_lat + HIP_OPPOSITE_FOLLOW * d_lat,
+                              half_min, half_max))
+        total = lat + o_lat
+        if total > w_max:
+            excess = (total - w_max) * 0.5
+            lat -= excess
+            o_lat -= excess
+        elif total < w_min:
+            deficit = (w_min - total) * 0.5
+            lat += deficit
+            o_lat += deficit
+        mid = 0.5 * (lat - o_lat)
+        if abs(mid) > mid_lim:
+            corr = math.copysign(abs(mid) - mid_lim, mid) * 2.0
+            lat -= corr
+            o_lat += corr
+        lat = float(np.clip(lat, half_min, half_max))
+        o_lat = float(np.clip(o_lat, half_min, half_max))
+        shift = float(np.clip(HIP_PELVIS_FOLLOW * d_lat * side,
+                              -HIP_PELVIS_MAX_SHIFT, HIP_PELVIS_MAX_SHIFT))
+        out["pelvis"] = P + np.array([0.0, shift, 0.0])
+        out[other] = P + np.array([o_off[0], -o_lat * side, o_off[2]])
+    else:
+        # The other hip was hand-adjusted: keep it bit-exact and bound this hip
+        # against it (total width + symmetry), never pulling the other side back.
+        o_lat = cur_other_lat
+        lo = max(half_min, w_min - o_lat, o_lat - 2.0 * mid_lim)
+        hi = min(half_max, w_max - o_lat, o_lat + 2.0 * mid_lim)
+        lat = float(np.clip(lat, min(lo, hi), max(lo, hi)))
+
+    out[hip] = out["pelvis"] + np.array([off[0], lat * side, off[2]])
+
+    # 3D hip-width cap (anatomy_audit measures Euclidean hip_l<->hip_r): large
+    # fore/aft offsets can make the 3D width exceed the limit even when the
+    # lateral Y separation is inside it.  Shrink lateral separation as needed.
+    dx = float(out[hip][0] - out[other][0])
+    dz = float(out[hip][2] - out[other][2])
+    sep_max = math.sqrt(max(w_max ** 2 - dx ** 2 - dz ** 2, 0.0))
+    sep_min = math.sqrt(max(w_min ** 2 - dx ** 2 - dz ** 2, 0.0))
+    sep = float((out[hip][1] - out[other][1]) * side)
+    sep = float(np.clip(sep, min(sep_min, sep_max), sep_max))
+    delta = sep - float((out[hip][1] - out[other][1]) * side)
+    if abs(delta) > 1e-9:
+        if other in preserve:
+            out[hip][1] = float(np.clip(out[hip][1] + delta * side,
+                                        P[1] + half_min * side, P[1] + half_max * side))
+        else:
+            out[hip][1] = float(np.clip(out[hip][1] + 0.5 * delta * side,
+                                        P[1] + half_min * side, P[1] + half_max * side))
+            out[other][1] = float(np.clip(out[other][1] - 0.5 * delta * side,
+                                          P[1] - half_max * side, P[1] - half_min * side))
+    return {k: [round(float(v[0]), 6), round(float(v[1]), 6), round(float(v[2]), 6)]
+            for k, v in out.items()}
+
+
+def enforce_bone_lengths(joints3d: dict[str, Any], edited: list[str] | None = None,
+                         preserve: list[str] | None = None) -> dict[str, Any]:
     """Project a user-edited 3D pose onto the exact fixed-bone-length manifold.
 
     Edited joints are pinned (zero inverse mass), so a dragged or typed 3D
     coordinate is honored exactly while the rest of the skeleton adjusts.
+    `preserve` pins earlier hand-edited joints (e.g. the opposite hip).
     """
     P = dict_to_joints(joints3d)
     aw = np.full(len(ALL_JOINTS), 0.35, dtype=np.float64)
@@ -519,8 +658,8 @@ def enforce_bone_lengths(joints3d: dict[str, Any], edited: list[str] | None = No
         aw[_JIDX[k]] = 1.0
     if "pelvis" not in edited:
         aw[_JIDX["pelvis"]] = 0.0
-    pin = tuple(edited)
-    hip_skip = tuple(f"hip_{s}" for s in ("l", "r") if f"hip_{s}" in edited)
+    pin = tuple(sorted(set(edited) | {k for k in (preserve or []) if k in _JIDX}))
+    hip_skip = tuple(f"hip_{s}" for s in ("l", "r") if f"hip_{s}" in pin)
     P = _project_lengths(P, aw, iters=120, alpha=0.45, beta=0.04, target=P,
                          rigid_hips=True, hip_skip=hip_skip, pin_joints=pin)
     P = _project_lengths(P, np.zeros(len(ALL_JOINTS)), iters=15, alpha=0.0, beta=0.0,
@@ -788,12 +927,12 @@ def polish_sequence(frames: list[dict[str, Any]],
 # human-body priors while still honoring manual edits by default.
 # ---------------------------------------------------------------------------
 
-ANATOMY_CATEGORIES: tuple[str, ...] = ("proportion", "leg_align", "arm_swing")
+ANATOMY_CATEGORIES: tuple[str, ...] = ("proportion", "hip_width", "leg_align", "arm_swing")
 
 # Rest anthropometry from InsideBoy_Armature (meters).
 _REST_SHOULDER_HALF = abs(REST3D["shoulder_l"][1] - REST3D["chest"][1])
-_REST_ANKLE_HALF = abs(REST3D["ankle_l"][1] - REST3D["pelvis"][1])
-_REST_TOE_HALF = abs(REST3D["toe_base_l"][1] - REST3D["pelvis"][1])
+_ANKLE_HALF = abs(_TARGET_Y["ankle_l"])
+_TOE_HALF = abs(_TARGET_Y["toe_base_l"])
 _HEAD_TOTAL = BONE_LENGTHS["Neck"] + BONE_LENGTHS["Head"]
 
 
@@ -956,6 +1095,15 @@ def anatomy_polish_sequence(
         if i not in target_idx:
             continue
         P, tgt, aw = P0[i], tgts[i], aws[i]
+        # Hip width targets ~0.83 of shoulder width instead of the rig's
+        # overly narrow 0.59, so the waist/hips read as human proportions.
+        if "proportion" in cats or "hip_width" in cats:
+            py = float(P[_JIDX["pelvis"], 1])
+            hip_half = min(_HIP_TARGET_HALF, _REST_SHOULDER_HALF * 0.85)
+            for s, sign in (("l", 1.0), ("r", -1.0)):
+                ih = _JIDX[f"hip_{s}"]
+                tgt[ih, 1] = py + sign * hip_half
+                aw[ih] = max(aw[ih], 0.55)
         if "proportion" in cats:
             # Clavicles keep a constant lateral spread -> constant shoulder width.
             cy = float(P[_JIDX["chest"], 1])
@@ -976,7 +1124,7 @@ def anatomy_polish_sequence(
                     aw[_JIDX["head_top"]] = 0.5
             # Pelvis clearance: too low means both knees collapse (short legs).
             pelvis_lifts[i] = float(np.clip(clearance_ref - clearances[i], -0.02, 0.06))
-        if "leg_align" in cats:
+        if "leg_align" in cats or "hip_width" in cats:
             for s, sign in (("l", 1.0), ("r", -1.0)):
                 ih, ik, ia = (_JIDX[f"{k}_{s}"] for k in ("hip", "knee", "ankle"))
                 itb, ite = _JIDX[f"toe_base_{s}"], _JIDX[f"toe_end_{s}"]
@@ -989,13 +1137,13 @@ def anatomy_polish_sequence(
                     tgt[ik, 1] = y_line + sign * 0.002
                     aw[ik] = max(aw[ik], 0.85)
                 # Ankle / foot stay in the sagittal plane of their own hip.
-                tgt[ia, 1] = float(P[_JIDX["pelvis"], 1]) + sign * _REST_ANKLE_HALF
-                tgt[itb, 1] = float(P[_JIDX["pelvis"], 1]) + sign * _REST_TOE_HALF
+                tgt[ia, 1] = float(P[_JIDX["pelvis"], 1]) + sign * _ANKLE_HALF
+                tgt[itb, 1] = float(P[_JIDX["pelvis"], 1]) + sign * _TOE_HALF
                 aw[ia] = max(aw[ia], 0.45)
                 aw[itb] = max(aw[itb], 0.35)
                 # Knee interior angle: avoid hyperextension / deep collapse.
                 ka = _angle3(P[ih], P[ik], P[ia])
-                if ka < knee_lo or ka > knee_hi:
+                if "leg_align" in cats and (ka < knee_lo or ka > knee_hi):
                     bound = knee_lo if ka < knee_lo else knee_hi
                     new_a = _xz_interior_target(P[ik], P[ih], P[ia], bound)
                     foot_shift = new_a - P[ia]
@@ -1076,7 +1224,9 @@ def anatomy_polish_sequence(
                 aw[_JIDX["pelvis"]] = max(aw[_JIDX["pelvis"]], 0.5)
                 tgt[_JIDX["pelvis"], 2] += 0.025
 
-        hip_skip = tuple(f"hip_{s}" for s in ("l", "r") if f"hip_{s}" in hard_pin)
+        # Hips are driven by their anatomical width target (and any hard pins),
+        # not by rigid rest-offset rotation which would fight the width prior.
+        hip_skip = ("hip_l", "hip_r")
         root_pin = "pelvis" in hard_pin
         P = _project_lengths(P, aw, iters=140, alpha=0.30, beta=0.30, target=tgt,
                              root_pin=root_pin, rigid_hips=True, hip_skip=hip_skip,

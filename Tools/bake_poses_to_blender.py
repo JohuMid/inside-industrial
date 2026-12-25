@@ -38,6 +38,21 @@ from pose_common import BONE_TARGETS, REST_JOINTS, SIDE_Y, validate_poses_data  
 ARMATURE_NAME = "InsideBoy_Armature"
 ANIMATED_BONES = tuple(BONE_TARGETS.keys())
 
+# Legacy 51-bone rigs still have a separate Foot segment; keep their original
+# mapping so baking into an existing .blend does not change behavior.
+LEGACY_FOOT_TARGETS = {
+    "Foot.L": ("ankle_l", "toe_base_l"),
+    "Toe.L": ("toe_base_l", "toe_end_l"),
+    "Foot.R": ("ankle_r", "toe_base_r"),
+    "Toe.R": ("toe_base_r", "toe_end_r"),
+}
+
+
+def bone_targets_for(arm_obj):
+    if "Foot.L" in arm_obj.data.bones and "Foot.R" in arm_obj.data.bones:
+        return {**BONE_TARGETS, **LEGACY_FOOT_TARGETS}
+    return BONE_TARGETS
+
 
 def parse_args():
     argv = sys.argv
@@ -59,9 +74,13 @@ def parse_args():
     ap.add_argument("--interp", choices=("bezier", "linear"), default="bezier")
     ap.add_argument("--finger-curl", type=float, default=0.0,
                     help="unused placeholder for future finger curling (radians)")
-    ap.add_argument("--hand-pose", choices=("none", "fist", "grip"), default="fist",
-                    help="finger pose template sampled from the library actions: "
-                         "fist=Run tightest grip (default), grip=Hang rope grip, none=straight")
+    ap.add_argument("--hand-pose", choices=("none", "fist", "grip"), default="none",
+                    help="finger pose template sampled from the library actions "
+                         "(only for legacy rigs that still have finger bones): "
+                         "none=no finger curves (default), fist=Run grip, grip=Hang rope grip")
+    ap.add_argument("--scale", type=float, default=1.0,
+                    help="uniform scale of the armature rest pose relative to pose3d reference "
+                         "(e.g. 1.422 for a 1.6m character built from the 1.125m base rig)")
     return ap.parse_args(argv)
 
 
@@ -103,7 +122,7 @@ def map_targets(kp: dict, facing: str, in_place: bool, first_pelvis_u: float,
     scale = h3d / max(h2d, 1e-4)
 
     ground_v = max(v("ankle_l"), v("ankle_r"), v("toe_l"), v("toe_r"))
-    ground_z = REST_JOINTS["toe_end_l"][2]  # -0.5815
+    ground_z = REST_JOINTS["toe_base_l"][2]  # -0.5782, Toe bone tail (2D 'toe')
 
     # facing right on screen -> canonical +X is screen right; facing left -> mirror u.
     facing_sign = 1.0 if facing == "right" else -1.0
@@ -140,12 +159,8 @@ def map_targets(kp: dict, facing: str, in_place: bool, first_pelvis_u: float,
         T[f"hip_{s}"] = Vector((x_of(f"hip_{s}"), y_hip, z_of(f"hip_{s}")))
         T[f"knee_{s}"] = Vector((x_of(f"knee_{s}"), y_knee, z_of(f"knee_{s}")))
         T[f"ankle_{s}"] = Vector((x_of(f"ankle_{s}"), y_ankle, z_of(f"ankle_{s}")))
+        # The single 2D 'toe' keypoint is the Toe bone tail (ankle -> toe_base).
         T[f"toe_base_{s}"] = Vector((x_of(f"toe_{s}"), y_toe, z_of(f"toe_{s}")))
-        foot_dir = T[f"toe_base_{s}"] - T[f"ankle_{s}"]
-        if foot_dir.length < 1e-6:
-            foot_dir = Vector((facing_sign, 0, 0))
-        toe_len = (Vector(REST_JOINTS[f"toe_end_{s}"]) - Vector(REST_JOINTS[f"toe_base_{s}"])).length
-        T[f"toe_end_{s}"] = T[f"toe_base_{s}"] + foot_dir.normalized() * toe_len
 
     # Chest = midpoint of shoulders; pelvis_tail is where the Pelvis bone actually ends.
     T["chest"] = (T["shoulder_l"] + T["shoulder_r"]) * 0.5
@@ -187,11 +202,16 @@ def topological_bones(arm):
     return out
 
 
-def solve_pose(arm, T: dict[str, Vector]):
+HIP_OFFSET_BONES = {"Thigh.L": "hip_l", "Thigh.R": "hip_r"}
+
+
+def solve_pose(arm, T: dict[str, Vector], targets: dict = BONE_TARGETS):
     """Top-down FK retargeting: aim every bone from its actual posed head to its target.
 
     Returns (Q, M) where Q[b] is the desired armature-space rotation of bone b and
     M[b] is its 4x4 armature-space pose matrix (origin at bone head).
+    Thigh.L/R get a pose-space head offset so the hip/waist width is editable
+    without modifying the armature rest pose or any existing library Action.
     """
     Q: dict[str, Quaternion] = {}
     M: dict[str, Matrix] = {}
@@ -202,8 +222,10 @@ def solve_pose(arm, T: dict[str, Vector]):
         else:
             # Child's head is fully determined by the parent's posed matrix and rest offset.
             head = M[b.parent.name] @ (b.parent.matrix_local.inverted() @ b.head_local)
-        if b.name in BONE_TARGETS:
-            _, tail_key = BONE_TARGETS[b.name]
+        if b.name in HIP_OFFSET_BONES:
+            head = T[HIP_OFFSET_BONES[b.name]]
+        if b.name in targets:
+            _, tail_key = targets[b.name]
             desired_dir = T[tail_key] - head
             if desired_dir.length < 1e-6:
                 desired_dir = R_b @ Vector((0.0, 1.0, 0.0))
@@ -216,7 +238,8 @@ def solve_pose(arm, T: dict[str, Vector]):
     return Q, M
 
 
-def apply_pose(arm_obj, T: dict[str, Vector], Q: dict[str, Quaternion]) -> None:
+def apply_pose(arm_obj, T: dict[str, Vector], Q: dict[str, Quaternion],
+               M: dict[str, Matrix] | None = None) -> None:
     arm = arm_obj.data
     for b in topological_bones(arm):
         pb = arm_obj.pose.bones[b.name]
@@ -230,17 +253,23 @@ def apply_pose(arm_obj, T: dict[str, Vector], Q: dict[str, Quaternion]) -> None:
             basis_rot = R_b.inverted() @ R_p @ Q[b.parent.name].to_matrix().inverted() @ Q[b.name].to_matrix()
             pb.rotation_quaternion = basis_rot.to_quaternion()
             pb.location = (0.0, 0.0, 0.0)
+            if M is not None and b.name in HIP_OFFSET_BONES:
+                head_fk = M[b.parent.name] @ (b.parent.matrix_local.inverted() @ b.head_local)
+                delta = M[b.name].translation - head_fk
+                A = M[b.parent.name].to_3x3() @ R_p.inverted() @ R_b
+                if abs(A.determinant()) > 1e-9:
+                    pb.location = A.inverted() @ delta
     bpy.context.view_layer.update()
 
 
-def measure_error(arm_obj, T: dict[str, Vector]) -> float:
+def measure_error(arm_obj, T: dict[str, Vector], targets: dict = BONE_TARGETS) -> float:
     """Max distance between posed bone tails and 2D-mapped targets (length mismatch only)."""
     arm = arm_obj.data
     max_err = 0.0
     for b in topological_bones(arm):
-        if b.name not in BONE_TARGETS:
+        if b.name not in targets:
             continue
-        _, tail_key = BONE_TARGETS[b.name]
+        _, tail_key = targets[b.name]
         pb = arm_obj.pose.bones[b.name]
         p_tail = pb.matrix @ Vector((0.0, b.length, 0.0))
         max_err = max(max_err, (p_tail - T[tail_key]).length)
@@ -284,14 +313,16 @@ def collect_hand_template(arm_obj, kind: str) -> dict[str, Quaternion]:
 
 
 def get_action_fcurves(action, arm_obj):
+    """Return all F-curves of `action` (Blender 5.x slotted actions + legacy fallback)."""
     fcs = []
     if getattr(action, "layers", None):
-        slot = arm_obj.animation_data.action_slot
+        slots = list(getattr(action, "slots", []))
         for layer in action.layers:
             for strip in layer.strips:
-                cb = strip.channelbag(slot) if slot else None
-                if cb:
-                    fcs.extend(cb.fcurves)
+                for slot in slots:
+                    cb = strip.channelbag(slot)
+                    if cb:
+                        fcs.extend(cb.fcurves)
     if not fcs and hasattr(action, "fcurves"):
         fcs = list(action.fcurves)
     return fcs
@@ -306,6 +337,10 @@ def main() -> int:
     arm_obj = bpy.data.objects.get(ARMATURE_NAME)
     if arm_obj is None or arm_obj.type != "ARMATURE":
         raise RuntimeError(f"Armature '{ARMATURE_NAME}' not found in the open .blend")
+    targets = bone_targets_for(arm_obj)
+    animated = tuple(targets.keys())
+    print(f"Rig mapping: {len(animated)} bones"
+          + (" (legacy Foot+Toe)" if "Foot.L" in targets else " (Toe only)"))
 
     fps = args.fps or bpy.context.scene.render.fps
     in_place = not args.root_motion
@@ -371,23 +406,25 @@ def main() -> int:
             T, scale = map_targets(pf["keypoints"], facing, in_place, first_pelvis_u,
                                    args.match_screen_facing)
             err3 = -1.0
-        Q, _M = solve_pose(arm_obj.data, T)
+        if abs(args.scale - 1.0) > 1e-6:
+            T = {k: v * args.scale for k, v in T.items()}
+        Q, M = solve_pose(arm_obj.data, T, targets)
         # Keep quaternion hemisphere consistent between consecutive keys.
-        for name in ANIMATED_BONES:
+        for name in animated:
             q = Q[name]
             if name in prev_q and q.dot(prev_q[name]) < 0:
                 q.negate()
                 Q[name] = q
             prev_q[name] = q.copy()
-        apply_pose(arm_obj, T, Q)
-        err = measure_error(arm_obj, T)
+        apply_pose(arm_obj, T, Q, M)
+        err = measure_error(arm_obj, T, targets)
         errors.append(err)
         for b in arm_obj.data.bones:
-            if b.name not in ANIMATED_BONES:
+            if b.name not in animated:
                 continue
             pb = arm_obj.pose.bones[b.name]
             pb.keyframe_insert(data_path="rotation_quaternion", frame=frame, group=b.name)
-            if b.parent is None:
+            if b.parent is None or b.name in HIP_OFFSET_BONES:
                 pb.keyframe_insert(data_path="location", frame=frame, group=b.name)
         # Finger curl from the library hand-pose template (hemisphere-continuous).
         for bname, q in hand_template.items():
@@ -402,7 +439,7 @@ def main() -> int:
 
     # Any remaining non-animated bones stay neutral with no redundant constant fcurves.
     for pb in arm_obj.pose.bones:
-        if pb.name in ANIMATED_BONES or pb.name in hand_template:
+        if pb.name in animated or pb.name in hand_template:
             continue
         pb.rotation_mode = "QUATERNION"
         pb.rotation_quaternion = Quaternion()

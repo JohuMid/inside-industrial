@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
@@ -30,6 +31,8 @@ UI_DIR = Path(__file__).resolve().parent
 WORK_ROOT = UI_DIR / "work"
 UPLOAD_DIR = WORK_ROOT / "uploads"
 DEFAULT_BLEND = PROJECT_DIR / "Assets" / "Characters" / "InsideBoy" / "inside_boy.blend"
+CREATE_CHARACTER_SCRIPT = TOOLS_DIR / "create_character_for_rig.py"
+DEFAULT_HEIGHT = 1.6
 BLENDER_EXE = Path("D:/Software/Blender-5.2/blender.exe")
 
 sys.path.insert(0, str(TOOLS_DIR))
@@ -202,13 +205,14 @@ def run_extract(video: Path, start_ms: float, end_ms: float, count: int,
 
 
 def solve_3d_for_frame(keypoints: dict, facing: str, meta: dict | None,
-                       first_pelvis_u: float) -> dict:
+                       first_pelvis_u: float, preserve: dict | None = None) -> dict:
     """Solve 3D for one edited 2D frame, keeping the clip's shared scale if known."""
     if meta and meta.get("scale"):
         ground_v = max(float(keypoints[k][1]) for k in ("ankle_l", "ankle_r", "toe_l", "toe_r"))
         P, _err = pose3d._solve_3d_fixed_scale(
             keypoints, float(meta["scale"]), facing, 0.0,
-            float(meta.get("u0", first_pelvis_u)), ground_v)
+            float(meta.get("u0", first_pelvis_u)), ground_v,
+            preserve=preserve)
         P[:, 0] -= P[pose3d._JIDX["pelvis"], 0]
         return {
             "joints": pose3d.joint_dict(P),
@@ -319,11 +323,31 @@ def save_pose_and_overlay(work: Path, index: int, keypoints: dict | None, facing
     pf = poses["frames"][index]
     meta = pf.get("pose3d")
     first_u = float(poses["frames"][0]["keypoints"]["pelvis"][0])
+    # Hips the user already positioned by hand must not snap back when the
+    # opposite hip or another keypoint is edited in a later request.
+    prev_manual = set(pose3d.expand_edit_keys(poses.get("manual_edits", {}).get(str(index), ())))
+    edited3 = set(pose3d.expand_edit_keys(edited or []))
+    prev_J3 = pf.get("keypoints3d")
+    preserve_hips = [k for k in ("hip_l", "hip_r")
+                     if k in prev_manual and k not in edited3 and prev_J3 and k in prev_J3]
+    hip_edited = [k for k in ("hip_l", "hip_r") if k in edited3]
+    hip_limited = False
 
     if mode == "3d":
         if not keypoints3d:
             raise ValueError("3D 模式缺少 keypoints3d")
-        J3 = pose3d.enforce_bone_lengths(keypoints3d, edited) if lock_bones else dict(keypoints3d)
+        desired = dict(keypoints3d)
+        pin_hips = list(preserve_hips)
+        if hip_edited and prev_J3:
+            desired = pose3d.constrain_hip_drag(prev_J3, desired, hip_edited, preserve=preserve_hips)
+            hip_limited = any(
+                float(np.linalg.norm(np.asarray(desired[k]) - np.asarray(keypoints3d[k]))) > 1e-4
+                for k in ("hip_l", "hip_r", "pelvis"))
+            other = "hip_r" if hip_edited[0] == "hip_l" else "hip_l"
+            if other not in pin_hips:
+                pin_hips.append(other)  # keep the coupled opposite hip exact
+        J3 = (pose3d.enforce_bone_lengths(desired, edited, preserve=pin_hips)
+              if lock_bones else desired)
         if not meta:
             meta = {"scale": 3.7, "u0": first_u, "ground_v": 0.7, "facing": facing}
         meta = dict(meta)
@@ -340,10 +364,27 @@ def save_pose_and_overlay(work: Path, index: int, keypoints: dict | None, facing
         if missing:
             raise ValueError(f"missing keypoints: {missing}")
         pf["keypoints"] = keypoints
-        solved = solve_3d_for_frame(keypoints, facing, meta, first_u)
-        pf["pose3d"] = solved
-        pf["keypoints3d"] = solved["joints"]
+        preserve_pos = {k: prev_J3[k] for k in preserve_hips}
+        solved = solve_3d_for_frame(keypoints, facing, meta, first_u, preserve=preserve_pos)
         J3 = solved["joints"]
+        if hip_edited and prev_J3:
+            desired = pose3d.constrain_hip_drag(prev_J3, J3, hip_edited, preserve=preserve_hips)
+            hip_limited = any(
+                float(np.linalg.norm(np.asarray(desired[k]) - np.asarray(J3[k]))) > 1e-4
+                for k in ("hip_l", "hip_r", "pelvis"))
+            pin_hips = list(preserve_hips)
+            other = "hip_r" if hip_edited[0] == "hip_l" else "hip_l"
+            if other not in pin_hips:
+                pin_hips.append(other)
+            # Keep exact bone lengths with the body-limited hips pinned, then
+            # re-project so the 2D/3D representations stay in sync.
+            J3 = pose3d.enforce_bone_lengths(desired, edited=sorted(edited3),
+                                             preserve=pin_hips)
+            meta = dict(solved)
+            keypoints = pose3d.project_3d_to_2d(J3, meta)
+            pf["keypoints"] = keypoints
+        pf["pose3d"] = solved
+        pf["keypoints3d"] = J3
         meta = solved
 
     pf["facing"] = facing
@@ -361,7 +402,46 @@ def save_pose_and_overlay(work: Path, index: int, keypoints: dict | None, facing
     return {"warnings": sanity_check(keypoints),
             "overlay_url": f"/work/{work.name}/preview_{index:02d}.png",
             "keypoints": keypoints, "keypoints3d": J3, "pose3d": meta,
-            "bone_error": pose3d.max_bone_error(J3)}
+            "bone_error": pose3d.max_bone_error(J3), "hip_limited": hip_limited}
+
+
+def restore_pose(work: Path, index: int, keypoints: dict,
+                 keypoints3d: dict | None = None, pose3d_meta: dict | None = None,
+                 facing: str | None = None, manual_keys: list[str] | None = None) -> dict:
+    """Exact snapshot restore for a manual-edit undo (2D and 3D together).
+
+    Unlike save_pose_and_overlay, this does not re-solve or re-project, so the
+    frame returns byte-for-byte to the state captured before the drag.
+    """
+    poses_path = work / "poses.json"
+    poses = json.loads(poses_path.read_text(encoding="utf-8"))
+    if index < 0 or index >= len(poses["frames"]):
+        raise ValueError("frame index out of range")
+    pf = poses["frames"][index]
+    pf["keypoints"] = keypoints
+    if keypoints3d is not None:
+        pf["keypoints3d"] = keypoints3d
+    if pose3d_meta is not None:
+        pf["pose3d"] = pose3d_meta
+    if facing is not None:
+        pf["facing"] = facing
+    pf["detected"] = True
+    manual = poses.setdefault("manual_edits", {})
+    if manual_keys:
+        manual[str(index)] = sorted(set(manual_keys))
+    else:
+        manual.pop(str(index), None)
+    poses_path.write_text(json.dumps(poses, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    grid = work / f"frame_{index:02d}_grid.png"
+    if grid.exists():
+        with Image.open(grid) as im:
+            draw_pose(im, keypoints, pf.get("facing", "right")).save(work / f"preview_{index:02d}.png")
+    J3 = pf.get("keypoints3d")
+    return {"warnings": sanity_check(keypoints),
+            "overlay_url": f"/work/{work.name}/preview_{index:02d}.png",
+            "keypoints": keypoints, "keypoints3d": J3, "pose3d": pf.get("pose3d"),
+            "bone_error": pose3d.max_bone_error(J3) if J3 else 0.0}
 
 
 def _redraw_previews(work: Path, frames: list[dict], indices=None) -> None:
@@ -517,8 +597,36 @@ def undo_polish(work: Path) -> dict:
             "last_polish": prev}
 
 
+def create_character_blend(folder: Path, height: float,
+                           source_blend: Path = DEFAULT_BLEND) -> tuple[Path, float, str]:
+    """Adapt the original inside_boy.blend meshes onto the simplified 19-bone rig at `height`."""
+    if not (0.6 <= height <= 2.5):
+        raise ValueError("人物身高需在 0.6..2.5 m 之间")
+    if not source_blend.is_file():
+        raise FileNotFoundError(f"骨架源 blend 不存在: {source_blend}")
+    folder.mkdir(parents=True, exist_ok=True)
+    out = folder / f"inside_boy_{height:g}m.blend"
+    if out.exists():
+        backup = out.with_name(out.stem + "_before_regen.blend")
+        shutil.copy2(out, backup)
+    cmd = [
+        str(BLENDER_EXE), "--background", str(source_blend),
+        "--python", str(CREATE_CHARACTER_SCRIPT),
+        "--", "--height", f"{height:.6f}", "--out", str(out),
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=180)
+    text = proc.stdout + "\n" + proc.stderr
+    # Blender returns 0 even when a --python script raises, so check the marker too.
+    if proc.returncode != 0 or "Character blend saved" not in proc.stdout or "Traceback" in text:
+        raise RuntimeError("生成人物模型失败:\n" + "\n".join(text.splitlines()[-25:]))
+    m = re.search(r"^SCALE=([0-9.]+)\s*$", proc.stdout, re.M)
+    if not m:
+        raise RuntimeError("生成人物模型时未返回骨架缩放比例")
+    return out, float(m.group(1)), "\n".join(text.splitlines()[-20:])
+
+
 def run_bake(work: Path, action_name: str, in_place: bool, fps: float,
-             blend_path: Path, hand_pose: str = "fist") -> dict:
+             blend_path: Path, hand_pose: str = "none", scale: float = 1.0) -> dict:
     if not blend_path.exists():
         raise FileNotFoundError(f"blend 不存在: {blend_path}")
     poses_path = work / "poses.json"
@@ -548,9 +656,11 @@ def run_bake(work: Path, action_name: str, in_place: bool, fps: float,
         "--root-motion" if not in_place else "--in-place",
         "--hand-pose", hand_pose,
     ]
+    if abs(scale - 1.0) > 1e-6:
+        cmd += ["--scale", f"{scale:.8f}"]
     proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=180)
     lines = (proc.stdout + "\n" + proc.stderr).splitlines()
-    ok = proc.returncode == 0 and "Action '" in proc.stdout
+    ok = proc.returncode == 0 and "Action '" in proc.stdout and "Traceback" not in proc.stdout + "\n" + proc.stderr
     return {"ok": ok, "returncode": proc.returncode, "log": "\n".join(lines[-40:]),
             "blend_path": str(blend_path), "backup": str(backup), "action_name": action_name}
 
@@ -683,6 +793,17 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(res)
                 return
 
+            if url.path == "/api/restore_pose":
+                b = self._json_body()
+                res = restore_pose(
+                    Path(b["work_dir"]), int(b["index"]), b["keypoints"],
+                    keypoints3d=b.get("keypoints3d"),
+                    pose3d_meta=b.get("pose3d"),
+                    facing=b.get("facing"),
+                    manual_keys=b.get("manual_keys"))
+                self._json(res)
+                return
+
             if url.path == "/api/swap_sides":
                 b = self._json_body()
                 res = swap_sides(Path(b["work_dir"]), b.get("scope", "frame"),
@@ -723,10 +844,26 @@ class Handler(BaseHTTPRequestHandler):
 
             if url.path == "/api/bake":
                 b = self._json_body()
+                raw_path = str(b.get("blend_path") or "").strip()
+                target = Path(raw_path) if raw_path else DEFAULT_BLEND
+                # A folder path (or a non-existent path without .blend suffix)
+                # means: adapt the original meshes to the simplified rig there first.
+                is_folder = target.is_dir() or (not target.exists() and target.suffix.lower() != ".blend")
+                height = float(b.get("character_height") or DEFAULT_HEIGHT)
+                scale = 1.0
+                created = None
+                create_log = ""
+                if is_folder:
+                    target, scale, create_log = create_character_blend(target, height)
+                    created = str(target)
                 res = run_bake(Path(b["work_dir"]), b.get("action_name", "InsideBoy_VideoMotion"),
                                bool(b.get("in_place", True)), float(b.get("fps", 24)),
-                               Path(b.get("blend_path") or str(DEFAULT_BLEND)),
-                               b.get("hand_pose", "fist"))
+                               target, b.get("hand_pose", "none"), scale=scale)
+                res["created_blend"] = created
+                res["character_height"] = height if is_folder else None
+                res["rig_scale"] = scale
+                if create_log:
+                    res["create_log"] = create_log
                 self._json(res)
                 return
 

@@ -98,12 +98,10 @@ BONE_TARGETS = {
     "Hand.R":      ("wrist_r", "hand_end_r"),
     "Thigh.L":     ("hip_l", "knee_l"),
     "Shin.L":      ("knee_l", "ankle_l"),
-    "Foot.L":      ("ankle_l", "toe_base_l"),
-    "Toe.L":       ("toe_base_l", "toe_end_l"),
+    "Toe.L":       ("ankle_l", "toe_base_l"),
     "Thigh.R":     ("hip_r", "knee_r"),
     "Shin.R":      ("knee_r", "ankle_r"),
-    "Foot.R":      ("ankle_r", "toe_base_r"),
-    "Toe.R":       ("toe_base_r", "toe_end_r"),
+    "Toe.R":       ("ankle_r", "toe_base_r"),
 }
 
 # Finger bones get a mild static curl (radians around local X); can be tuned or disabled.

@@ -24,6 +24,7 @@
   .fields > div { min-width:0; }
   .btn-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
   .btn-grid button { padding:7px 6px; }
+  .btn-grid button.wide { grid-column:1 / -1; }
   .chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
   .chip { display:inline-flex; align-items:center; gap:4px; padding:4px 8px; border:1px solid var(--line); border-radius:999px; background:#15181f; color:var(--text); font-size:11px; margin:0; cursor:pointer; }
   .chip input { accent-color:var(--accent); margin:0; }
@@ -127,7 +128,7 @@
   </div>
 
   <div class="group">
-    <div class="group-title"><span class="num">02</span> 识别与写入 <span class="help" data-tip="自动识别后可继续手动拖拽修正；清晰化与剪影拟合专为灰雾低清 Inside 画面设计，不改变人物特征。写入 Action 到同目录 inside_boy.blend，Blender 中需 File → Revert 刷新。">?</span></div>
+    <div class="group-title"><span class="num">02</span> 识别与写入 <span class="help" data-tip="自动识别后可继续手动拖拽修正；清晰化与剪影拟合专为灰雾低清 Inside 画面设计，不改变人物特征。写入 Action 到指定 .blend；若 Blend 路径填文件夹，则沿用 inside_boy.blend 原精细模型（头发/衣服/身体/裤子/鞋子分开蒙皮），按当前 19 骨骨架和输入身高调整后写入当前动画。Blender 中需 File → Revert 刷新。">?</span></div>
     <label class="check"><input id="autoPose" type="checkbox" checked> 自动识别 Pose <span class="help" data-tip="用 MediaPipe 预测 18 个关键点，可再手动拖拽修正。">?</span></label>
     <label class="check"><input id="enhancePose" type="checkbox" checked> 保特征清晰化 <span class="help" data-tip="去压缩噪 + 局部对比度 + 剪影增强，保留人物轮廓特征。">?</span></label>
     <label class="check"><input id="silhouetteFit" type="checkbox" checked> 剪影骨架拟合 <span class="help" data-tip="针对 Inside 灰雾低清画面修正四肢位置，推荐开启。">?</span></label>
@@ -135,13 +136,19 @@
     <div class="fields" style="margin-top:8px">
       <div><label>Action 名称</label><input id="actionName" type="text" value="InsideBoy_VideoMotion"></div>
       <div><label>手型</label><select id="handPose">
-        <option value="fist" selected>握拳跑</option>
-        <option value="grip">抓握/爬绳</option>
-        <option value="none">不写手指曲线</option>
+        <option value="none" selected>不写手指曲线（默认）</option>
+        <option value="fist">握拳跑（仅旧骨架）</option>
+        <option value="grip">抓握/爬绳（仅旧骨架）</option>
       </select></div>
     </div>
-    <label>Blend 路径 <span class="help" data-tip="留空使用默认 Assets/Characters/InsideBoy/inside_boy.blend。手指骨骼会保留，手型取自内置 Run / Hang 模板。">?</span></label>
-    <input id="blendPath" type="text" placeholder="默认 inside_boy.blend">
+    <label>Blend 路径 / 文件夹 <span class="help" data-tip="留空使用默认 Assets/Characters/InsideBoy/inside_boy.blend；填写已存在的 .blend 则直接写入 Action；填写文件夹路径（或以 /、\ 结尾）则基于 inside_boy.blend 原模型按身高调整后再写入 Action。骨架只保留与可调整骨架一致的 19 根骨骼：脚部仅 Toe（ankle→toe），无 Foot、无手指骨与手指曲线；原有 5 件精细网格与材质保持不变，手指权重并入 Hand、Foot 权重并入 Toe。">?</span></label>
+    <input id="blendPath" type="text" placeholder="默认 inside_boy.blend；也可填文件夹">
+    <div class="fields" style="margin-top:8px">
+      <div><label>人物身高 (m) <span class="help" data-tip="仅当 Blend 路径为文件夹时生效：按原模型鞋底到发顶的实际高度等比缩放（骨架与 5 件精细网格同步），脚底落在 Z=0，再写入当前动画。默认 1.6m。">?</span></label>
+        <input id="characterHeight" type="number" min="0.6" max="2.5" step="0.05" value="1.6"></div>
+      <div><label>新建文件名 <span class="help" data-tip="固定为 inside_boy_身高m.blend，保存在所填文件夹内；若已存在会先备份为 _before_regen.blend。">?</span></label>
+        <input id="newBlendPreview" type="text" value="inside_boy_1.6m.blend" readonly style="opacity:.75"></div>
+    </div>
   </div>
 
   <div class="group">
@@ -151,6 +158,10 @@
       <button id="btnAnatomyPolish" type="button" disabled>人体归正</button>
       <button id="btnAnatomyAudit" type="button" disabled>体态体检</button>
       <button id="btnPolishUndo" type="button" disabled>回退微调</button>
+    </div>
+    <div class="row" style="margin-top:6px;align-items:center">
+      <button id="btnHipWidth" type="button" disabled>胯宽归正</button>
+      <span class="help" style="flex:0 0 auto" data-tip="只把胯宽从骨架默认的 0.106m 扩到约肩宽的 83%（≈0.148m），并让膝/踝/脚掌横向自然跟随；肩膀、手臂、膝角完全不动。会自动限幅修正已手工调过的胯点（≤3cm），每次自动备份，可一键「回退微调」。">?</span>
     </div>
     <div class="fields" style="margin-top:8px">
       <div><label>范围</label><select id="polishScope">
@@ -195,6 +206,8 @@
     <button id="facingRight" type="button">朝右</button>
     <button id="facingLeft" type="button">朝左</button>
     <button id="btnCopyPrev" type="button">复制上一帧关键点</button>
+    <button id="btnUndo" type="button" disabled title="撤销最近一次手动节点调整（Ctrl+Z，2D/3D 通用）">↶ 撤销调整</button>
+    <button id="btnRedo" type="button" disabled title="重做（Ctrl+Shift+Z）">↷ 重做</button>
     <span id="frameInfo" class="hint"></span>
   </div>
   <div class="playbar">
@@ -268,11 +281,112 @@ const EDGES = [["head_top","head"],["head","neck"],["neck","pelvis"],["neck","sh
   ["pelvis","hip_l"],["pelvis","hip_r"],["hip_l","hip_r"],["hip_l","knee_l"],["knee_l","ankle_l"],["ankle_l","toe_l"],
   ["hip_r","knee_r"],["knee_r","ankle_r"],["ankle_r","toe_r"]];
 let state = { workDir:null, frames:[], index:0, videoUrl:null, startMs:0, endMs:0,
-  dragKey:null, hoverKey:null, view:"2d", selJoint:"wrist_l", rig:null, lockBones:true,
+  dragKey:null, hoverKey:null, view:"2d", selJoint:"wrist_l", rig:null, lockBones:true, manualEdits:{},
   compare:false, lastPolish:null };
 let play = { active:false, raf:0, t_ms:0, wall0:0, base_ms:0, useVideo:false };
 const canvas = $("canvas"), ctx = canvas.getContext("2d");
 let bgImg = null, bgUrl = null;
+
+/* ---- Undo / redo for manual node edits (shared by 2D and 3D) ---- */
+const undoStack = [], redoStack = [], UNDO_LIMIT = 60;
+const deepCopy = o => o == null ? null : JSON.parse(JSON.stringify(o));
+function snapshotFrame(index, mode, label) {
+  const f = state.frames[index];
+  if (!f) return null;
+  return { index, mode, label, keypoints: deepCopy(f.keypoints),
+    keypoints3d: deepCopy(f.keypoints3d), pose3d: deepCopy(f.pose3d),
+    facing: f.facing, manualKeys: [...(state.manualEdits[index] || [])] };
+}
+function samePose(a, b) {
+  return !!a && !!b && JSON.stringify(a.keypoints) === JSON.stringify(b.keypoints) &&
+    JSON.stringify(a.keypoints3d) === JSON.stringify(b.keypoints3d);
+}
+function pushUndo(snap) {
+  if (!snap) return;
+  undoStack.push(snap);
+  if (undoStack.length > UNDO_LIMIT) undoStack.shift();
+  redoStack.length = 0;
+  refreshUndoUi();
+}
+function clearUndo() { undoStack.length = 0; redoStack.length = 0; refreshUndoUi(); }
+function refreshUndoUi() {
+  $("btnUndo").disabled = !undoStack.length;
+  $("btnRedo").disabled = !redoStack.length;
+  $("btnUndo").title = undoStack.length
+    ? `撤销：${undoStack[undoStack.length - 1].label}（Ctrl+Z）`
+    : "撤销最近一次手动节点调整（Ctrl+Z，2D/3D 通用）";
+  $("btnRedo").title = redoStack.length
+    ? `重做：${redoStack[redoStack.length - 1].label}（Ctrl+Shift+Z）`
+    : "重做（Ctrl+Shift+Z）";
+}
+async function applyPoseSnapshot(snap) {
+  if (!snap || !state.workDir) return;
+  const res = await api("/api/restore_pose", {
+    work_dir: state.workDir, index: snap.index,
+    keypoints: snap.keypoints, keypoints3d: snap.keypoints3d,
+    pose3d: snap.pose3d, facing: snap.facing, manual_keys: snap.manualKeys,
+  });
+  const f = state.frames[snap.index];
+  if (f) {
+    f.keypoints = res.keypoints;
+    f.keypoints3d = res.keypoints3d;
+    f.pose3d = res.pose3d;
+    f.facing = snap.facing;
+  }
+  if (snap.manualKeys && snap.manualKeys.length) state.manualEdits[snap.index] = [...snap.manualKeys];
+  else delete state.manualEdits[snap.index];
+  state.index = snap.index;
+  renderFrames(); drawCanvas();
+  if (state.view === "3d" && res.keypoints3d) rebuild3D(res.keypoints3d);
+  refreshPolishUi();
+}
+let undoBusy = false;
+async function undoDrag() {
+  if (undoBusy || state.dragKey || T.drag) return;
+  if (!undoStack.length) { setStatus("没有可撤销的手动调整", ""); return; }
+  undoBusy = true;
+  const snap = undoStack.pop();
+  const curSnap = snapshotFrame(snap.index, snap.mode, snap.label);
+  if (curSnap) redoStack.push(curSnap);
+  try {
+    await applyPoseSnapshot(snap);
+    setStatus(`已撤销 ${snap.label} · 第 ${snap.index} 帧`, "ok");
+  } catch (e) {
+    redoStack.pop();
+    undoStack.push(snap);
+    setStatus("撤销失败: " + e.message, "err");
+  }
+  undoBusy = false;
+  refreshUndoUi();
+}
+async function redoDrag() {
+  if (undoBusy || state.dragKey || T.drag) return;
+  if (!redoStack.length) { setStatus("没有可重做的调整", ""); return; }
+  undoBusy = true;
+  const snap = redoStack.pop();
+  const curSnap = snapshotFrame(snap.index, snap.mode, snap.label);
+  if (curSnap) undoStack.push(curSnap);
+  try {
+    await applyPoseSnapshot(snap);
+    setStatus(`已重做 ${snap.label} · 第 ${snap.index} 帧`, "ok");
+  } catch (e) {
+    undoStack.pop();
+    redoStack.push(snap);
+    setStatus("重做失败: " + e.message, "err");
+  }
+  undoBusy = false;
+  refreshUndoUi();
+}
+$("btnUndo").onclick = undoDrag;
+$("btnRedo").onclick = redoDrag;
+window.addEventListener("keydown", ev => {
+  if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
+  const tag = (ev.target && ev.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || ev.target.isContentEditable) return;
+  const k = ev.key.toLowerCase();
+  if (k === "z" && !ev.shiftKey) { ev.preventDefault(); undoDrag(); }
+  else if ((k === "z" && ev.shiftKey) || k === "y") { ev.preventDefault(); redoDrag(); }
+});
 
 /* ---- Three.js 3D viewport ---- */
 const T = { renderer:null, scene:null, camera:null, persp:null, ortho:null, controls:null, dom:null,
@@ -374,7 +488,8 @@ function bindThreePointer() {
     const pt = new THREE.Vector3();
     T.raycaster.ray.intersectPlane(plane, pt);
     T.drag = { key, kpName, index:state.index, plane, offset:jp.clone().sub(pt), start,
-               target:cloneJ3(start), moved:false };
+               target:cloneJ3(start), moved:false,
+               snap:snapshotFrame(state.index, "3d", "3D " + kpName) };
     T.controls.enabled = false;
     state.selJoint = kpName; $("selJoint").value = kpName;
     dom.classList.add("dragging");
@@ -417,6 +532,7 @@ function bindThreePointer() {
       state.index = d.index;
       const cur = state.frames[d.index];
       if (cur) cur.keypoints3d = d.target;
+      if (d.snap && !samePose(d.snap, snapshotFrame(d.index, "3d", d.snap.label))) pushUndo(d.snap);
       await saveCurrentPose("3d", [d.key]);
     }
   };
@@ -549,15 +665,95 @@ function maxBoneError(J3) {
   }
   return m;
 }
+const HIP_RATIO_MIN = 0.65, HIP_RATIO_MAX = 1.15, HIP_X_RATIO = 0.75,
+      HIP_Z_MIN_RATIO = -1.10, HIP_Z_MAX_RATIO = 0.30, HIP_MID_RATIO = 0.28,
+      HIP_OPPOSITE_FOLLOW = 0.25, HIP_PELVIS_FOLLOW = 0.08, HIP_PELVIS_MAX_SHIFT = 0.010;
+const clampVal = (v, a, b) => Math.max(a, Math.min(b, v));
+// Mirror of pose3d.constrain_hip_drag: body-relative hip bounds + bounded
+// coupling to the other hip / pelvis, never pulling a hand-adjusted hip back.
+function limitHipEdit(current, desired, edited, handHips) {
+  const hip = ["hip_l","hip_r"].find(k => edited.includes(k));
+  if (!hip) return desired;
+  const side = hip === "hip_l" ? 1 : -1;
+  const other = side > 0 ? "hip_r" : "hip_l";
+  const hand = new Set(handHips || []);
+  const out = Object.fromEntries(Object.keys(desired).map(k => [k, [...desired[k]]]));
+  const P = current.pelvis, Pdes = out.pelvis;
+  const shw = Math.hypot(...[0,1,2].map(c => current.shoulder_l[c] - current.shoulder_r[c]));
+  const shh = Math.max(shw * 0.5, 0.04);
+  const halfMin = HIP_RATIO_MIN * shh, halfMax = HIP_RATIO_MAX * shh;
+  const wMin = HIP_RATIO_MIN * shw, wMax = HIP_RATIO_MAX * shw;
+  const midLim = HIP_MID_RATIO * shh;
+  const off = [0,1,2].map(c => desired[hip][c] - Pdes[c]);
+  let lat = clampVal(off[1] * side, halfMin, halfMax);
+  off[0] = clampVal(off[0], -HIP_X_RATIO * shh, HIP_X_RATIO * shh);
+  off[2] = clampVal(off[2], HIP_Z_MIN_RATIO * shh, HIP_Z_MAX_RATIO * shh);
+  const curLat = (current[hip][1] - P[1]) * side;
+  const curOtherLat = (current[other][1] - P[1]) * (-side);
+  const dLat = lat - curLat;
+  if (!hand.has(other)) {
+    const oOff = [0,1,2].map(c => current[other][c] - P[c]);
+    let oLat = clampVal(curOtherLat + HIP_OPPOSITE_FOLLOW * dLat, halfMin, halfMax);
+    const total = lat + oLat;
+    if (total > wMax) { const ex = (total - wMax) * 0.5; lat -= ex; oLat -= ex; }
+    else if (total < wMin) { const df = (wMin - total) * 0.5; lat += df; oLat += df; }
+    const mid = 0.5 * (lat - oLat);
+    if (Math.abs(mid) > midLim) {
+      const corr = Math.sign(mid) * (Math.abs(mid) - midLim) * 2;
+      lat -= corr; oLat += corr;
+    }
+    lat = clampVal(lat, halfMin, halfMax);
+    oLat = clampVal(oLat, halfMin, halfMax);
+    const shift = clampVal(HIP_PELVIS_FOLLOW * dLat * side,
+                           -HIP_PELVIS_MAX_SHIFT, HIP_PELVIS_MAX_SHIFT);
+    out.pelvis = [P[0], P[1] + shift, P[2]];
+    out[other] = [P[0] + oOff[0], P[1] - oLat * side, P[2] + oOff[2]];
+  } else {
+    const oLat = curOtherLat;
+    const lo = Math.max(halfMin, wMin - oLat, oLat - 2*midLim);
+    const hi = Math.min(halfMax, wMax - oLat, oLat + 2*midLim);
+    lat = clampVal(lat, Math.min(lo, hi), Math.max(lo, hi));
+    out.pelvis = [...P];
+  }
+  out[hip] = [out.pelvis[0] + off[0], out.pelvis[1] + lat * side, out.pelvis[2] + off[2]];
+  const dx = out[hip][0] - out[other][0], dz = out[hip][2] - out[other][2];
+  const sepMax = Math.sqrt(Math.max(wMax*wMax - dx*dx - dz*dz, 0));
+  const sepMin = Math.sqrt(Math.max(wMin*wMin - dx*dx - dz*dz, 0));
+  const sep = clampVal((out[hip][1] - out[other][1]) * side, Math.min(sepMin, sepMax), sepMax);
+  const delta = sep - (out[hip][1] - out[other][1]) * side;
+  if (Math.abs(delta) > 1e-9) {
+    if (hand.has(other)) {
+      out[hip][1] = clampVal(out[hip][1] + delta * side,
+                             P[1] + halfMin * side, P[1] + halfMax * side);
+    } else {
+      out[hip][1] = clampVal(out[hip][1] + 0.5 * delta * side,
+                             P[1] + halfMin * side, P[1] + halfMax * side);
+      out[other][1] = clampVal(out[other][1] - 0.5 * delta * side,
+                               P[1] - halfMax * side, P[1] - halfMin * side);
+    }
+  }
+  return out;
+}
 function enforce3D(J3, current, edited) {
   // `current` = base pose at drag start; `J3` = desired pose (edited joint at cursor).
   // Edited joints have zero inverse mass so they follow the cursor 1:1 while the
-  // remaining chain absorbs the exact fixed bone lengths.
+  // remaining chain absorbs the exact fixed bone lengths; hips are body-limited.
+  const handHips = new Set(state.manualEdits?.[state.index] || []);
+  J3 = limitHipEdit(current, J3, edited, handHips);
+  const hipE = ["hip_l","hip_r"].find(k => edited.includes(k));
+  if (hipE) {
+    const other = hipE === "hip_l" ? "hip_r" : "hip_l";
+    if (!handHips.has(other)) handHips.add(other); // keep coupled opposite hip exact
+  }
   const P = Object.fromEntries(Object.keys(current).map(k => [k, [...current[k]]]));
+  if (J3.pelvis) P.pelvis = [...J3.pelvis];
   const w = Object.fromEntries(Object.keys(P).map(k => [k, 0.35]));
   const inv = Object.fromEntries(Object.keys(P).map(k => [k, 1.0]));
   inv.pelvis = 0;
   for (const k of edited) { if (k in w) { w[k] = 1.0; inv[k] = 0.0; } }
+  for (const k of handHips) {
+    if (k.startsWith("hip_") && k in inv && !edited.includes(k)) { w[k] = 0.0; inv[k] = 0.0; }
+  }
   w.pelvis = edited.includes("pelvis") ? 1.0 : 0;
   for (let it = 0; it < 40; it++) {
     for (const k in P) {
@@ -572,9 +768,9 @@ function enforce3D(J3, current, edited) {
       const s = (dist - e.length) / dist;
       for (let c = 0; c < 3; c++) { a[c] += wa/ws*s*d[c]; b[c] -= wb/ws*s*d[c]; }
     }
-    // Rigid hip offsets follow the Pelvis bone rotation (same as server/Blender),
-    // except when the user explicitly drags a hip joint.
-    const rest = state.rig.joints, ip = P.pelvis, it = P.pelvis_tail;
+    // Hip offsets follow Pelvis rotation using the CURRENT offset (not rest),
+    // and any hip the user already hand-adjusted stays exactly where it is.
+    const ip = P.pelvis, it = P.pelvis_tail;
     const dd = [it[0]-ip[0], it[1]-ip[1], it[2]-ip[2]];
     const nn = Math.hypot(...dd);
     if (nn > 1e-8) {
@@ -587,10 +783,11 @@ function enforce3D(J3, current, edited) {
         (r===c?1:0) + Math.sin(ang)*K[r][c] + (1-Math.cos(ang))*
         (K[r][0]*K[0][c]+K[r][1]*K[1][c]+K[r][2]*K[2][c])));
       for (const s of ["l","r"]) {
-        if (edited.includes("hip_"+s)) continue;
-        const o = rest["hip_"+s].map((v,i) => v - rest.pelvis[i]);
+        const key = "hip_"+s;
+        if (edited.includes(key) || handHips.has(key)) continue;
+        const o = P[key].map((v,i) => v - ip[i]);
         for (let c = 0; c < 3; c++)
-          P["hip_"+s][c] = ip[c] + R[c][0]*o[0] + R[c][1]*o[1] + R[c][2]*o[2];
+          P[key][c] = ip[c] + R[c][0]*o[0] + R[c][1]*o[1] + R[c][2]*o[2];
       }
     }
   }
@@ -800,33 +997,17 @@ function drawOverlay(kp, w, h) {
       ctx.strokeStyle = colorOf(b);
       ctx.beginPath(); ctx.moveTo(kp[a][0]*w, kp[a][1]*h); ctx.lineTo(kp[b][0]*w, kp[b][1]*h); ctx.stroke();
     }
-    // 2D 'toe' anchors the ball of foot (Foot tail); draw the auto-derived toe tip
-    // (Blender Toe bone tail) as a dashed segment so Foot/Toe are distinguishable.
-    const cur = state.frames[state.index], meta = cur && cur.pose3d, J3 = cur && cur.keypoints3d;
-    if (meta && J3 && J3.toe_end_l && J3.toe_end_r) {
-      const s = Math.max(parseFloat(meta.scale) || 3.7, 1e-4);
-      const sign = (meta.facing || "right") === "right" ? 1 : -1;
-      const u0 = parseFloat(meta.u0) || 0.5, gv = parseFloat(meta.ground_v) || 0.7;
-      const rx = J3.pelvis[0], groundZ = -0.58146;
-      ctx.save(); ctx.setLineDash([4, 3]); ctx.lineWidth = Math.max(2, w/220);
-      for (const side of ["l", "r"]) {
-        const ball = kp["toe_" + side], tip = J3["toe_end_" + side];
-        if (!ball || !tip) continue;
-        const u = (tip[0] - rx) / (s * sign) + u0;
-        const v = gv - (tip[2] - groundZ) / s;
-        ctx.strokeStyle = colorOf("toe_" + side);
-        ctx.beginPath(); ctx.moveTo(ball[0]*w, ball[1]*h); ctx.lineTo(u*w, v*h); ctx.stroke();
-      }
-      ctx.restore();
-    }
   }
   if ($("showPoints").checked) {
-    const r = Math.max(5, w/100);
+    // Match the 3D joint sphere size (0.013 m / active 0.019 m at ~245 px/m).
+    const r0 = Math.max(3.5, w/190);
     for (const k of KP) {
       const p = kp[k]; if (!p) continue;
+      const active = k === state.selJoint || k === state.hoverKey;
+      const r = active ? r0 * 1.4 : r0;
       ctx.beginPath(); ctx.arc(p[0]*w, p[1]*h, r, 0, Math.PI*2);
       ctx.fillStyle = colorOf(k); ctx.fill();
-      ctx.lineWidth = 1.5; ctx.strokeStyle = "#000"; ctx.stroke();
+      ctx.lineWidth = 1.2; ctx.strokeStyle = "#000"; ctx.stroke();
       if (["head_top","pelvis","wrist_l","wrist_r","ankle_l","ankle_r"].includes(k)) {
         ctx.fillStyle = "#fff"; ctx.font = `${Math.max(10, w/55)}px monospace`;
         ctx.fillText(k, p[0]*w + r + 2, p[1]*h - r);
@@ -1074,6 +1255,7 @@ canvas.addEventListener("pointerdown", ev => {
   }
   if (best) {
     state.dragKey = best;
+    state.dragSnap = snapshotFrame(state.index, "2d", "2D " + best);
     state.selJoint = best; $("selJoint").value = best;
     canvas.classList.add("dragging");
     canvas.setPointerCapture(ev.pointerId);
@@ -1088,9 +1270,10 @@ canvas.addEventListener("pointermove", ev => {
 });
 async function endDrag() {
   if (!state.dragKey) return;
-  const key = state.dragKey;
-  state.dragKey = null;
+  const key = state.dragKey, snap = state.dragSnap;
+  state.dragKey = null; state.dragSnap = null;
   canvas.classList.remove("dragging");
+  if (snap && !samePose(snap, snapshotFrame(state.index, "2d", snap.label))) pushUndo(snap);
   await saveCurrentPose("2d", [key]);
 }
 canvas.addEventListener("pointerup", endDrag);
@@ -1112,6 +1295,11 @@ async function saveCurrentPose(mode, edited) {
     if (mode === "3d") body.keypoints3d = cur.keypoints3d;
     else body.keypoints = cur.keypoints;
     const res = await api("/api/update_pose", body);
+    if (edited && edited.length) {
+      const set = new Set(state.manualEdits[state.index] || []);
+      edited.forEach(k => set.add(k));
+      state.manualEdits[state.index] = [...set].sort();
+    }
     cur.keypoints = res.keypoints;
     cur.keypoints3d = res.keypoints3d;
     cur.pose3d = res.pose3d;
@@ -1119,6 +1307,7 @@ async function saveCurrentPose(mode, edited) {
     cur.detected = true;
     renderFrames(); drawCanvas();
     setStatus(`第 ${state.index} 帧 ${mode.toUpperCase()} 坐标已保存` +
+      (res.hip_limited ? "（胯部已按身体比例限位并联动其他关节）" : "") +
       (cur.warnings.length ? "（比例告警：" + cur.warnings.join(", ") + "）" : "") +
       ` · 骨长误差 ${(res.bone_error || 0).toFixed(5)}m`,
       cur.warnings.length ? "" : "ok");
@@ -1127,6 +1316,7 @@ async function saveCurrentPose(mode, edited) {
 
 async function setFacing(f) {
   const cur = state.frames[state.index]; if (!cur) return;
+  pushUndo(snapshotFrame(state.index, "2d", "切换朝向"));
   cur.facing = f;
   await saveCurrentPose("2d");
 }
@@ -1181,6 +1371,7 @@ $("apply2d").onclick = async () => {
   const cur = state.frames[state.index]; if (!cur) return;
   const u = parseFloat($("u2d").value), v = parseFloat($("v2d").value);
   if (!isFinite(u) || !isFinite(v)) return;
+  pushUndo(snapshotFrame(state.index, "2d", "2D 数值 " + state.selJoint));
   cur.keypoints[state.selJoint] = [Math.max(0,Math.min(1,u)), Math.max(0,Math.min(1,v))];
   await saveCurrentPose("2d", [state.selJoint]);
 };
@@ -1189,6 +1380,7 @@ $("apply3d").onclick = async () => {
   const k3 = joint3Of(state.selJoint);
   const x = parseFloat($("x3d").value), y = parseFloat($("y3d").value), z = parseFloat($("z3d").value);
   if (![x,y,z].every(isFinite)) return;
+  pushUndo(snapshotFrame(state.index, "3d", "3D 数值 " + k3));
   const J3 = Object.fromEntries(Object.keys(cur.keypoints3d).map(k => [k, [...cur.keypoints3d[k]]]));
   J3[k3] = [x, y, z];
   cur.keypoints3d = state.lockBones ? enforce3D(J3, cur.keypoints3d, [k3]) : J3;
@@ -1216,6 +1408,7 @@ $("btnSwapAll").onclick = () => swapSides("all");
 $("btnCopyPrev").onclick = async () => {
   if (state.index < 1) { setStatus("当前已经是第 0 帧", "err"); return; }
   const prev = state.frames[state.index - 1], cur = state.frames[state.index];
+  pushUndo(snapshotFrame(state.index, "2d", "复制上一帧关键点"));
   cur.keypoints = Object.fromEntries(KP.map(k => [k, [...prev.keypoints[k]]]));
   cur.facing = prev.facing;
   if (prev.keypoints3d) {
@@ -1277,17 +1470,23 @@ $("btnExtract").onclick = async () => {
     setLog(`work_dir: ${res.work_dir}\nposes: ${res.poses_path}\n` +
       res.frames.map(f => `#${f.index} ${(f.timestamp_ms/1000).toFixed(3)}s detected=${f.detected} conf=${f.confidence} ${f.warning||""} ${(f.warnings||[]).join(",")}`).join("\n"));
     $("btnBake").disabled = false;
+    clearUndo();
     refreshPolishUi({ last_polish: null });
   } catch (e) { setStatus("抽帧失败: " + e.message, "err"); setLog(e.message); }
   $("btnExtract").disabled = false;
 };
 
 function refreshPolishUi(last) {
-  if (last !== undefined) state.lastPolish = last.last_polish || null;
+  if (last !== undefined) {
+    state.lastPolish = last.last_polish || null;
+    if (last.manual_edits) state.manualEdits = last.manual_edits;
+    clearUndo(); // 批量微调/交换后整体数据已换，避免旧快照覆盖新结果
+  }
   const lp = state.lastPolish;
   $("btnPolish").disabled = !state.workDir;
   $("btnAnatomyAudit").disabled = !state.workDir;
   $("btnAnatomyPolish").disabled = !state.workDir;
+  $("btnHipWidth").disabled = !state.workDir;
   $("btnPolishUndo").disabled = !lp || !lp.backup;
   $("btnPolishUndo").title = lp && lp.backup
     ? `回退到 ${lp.at} 微调前的备份（${lp.backup}）`
@@ -1378,6 +1577,7 @@ function formatAnatomyReport(r, backup) {
     `  修正项: ${(r.categories || []).join(", ")}`,
     `  保护模式: ${r.freeze_all_2d ? "冻结全部 2D 点" : "仅冻结手工记录点"}${r.allow_manual ? " + 允许限幅修正手工点" : ""}；手工冻结 ${r.manual_points_frozen} 关节，限幅修正 ${r.manual_points_adjusted} 处`,
     `  肩宽(m): ${fmt("shoulder_width", "")}`,
+    `  胯宽(m): ${fmt("hip_width", "")}`,
     `  头长(m): ${fmt("head_len", "")}`,
     `  膝侧偏最大(m): ${s.knee_lateral_max.max.toFixed(4)} → ${a.knee_lateral_max.max.toFixed(4)}`,
     `  上臂甩动最大(°): ${s.arm_swing_max.max.toFixed(1)} → ${a.arm_swing_max.max.toFixed(1)}`,
@@ -1419,6 +1619,32 @@ $("btnAnatomyPolish").onclick = async () => {
   refreshPolishUi();
 };
 
+$("btnHipWidth").onclick = async () => {
+  if (!state.workDir) { setStatus("请先抽帧", "err"); return; }
+  $("btnHipWidth").disabled = true;
+  setStatus("正在归正胯宽…");
+  try {
+    const res = await api("/api/anatomy_polish", {
+      work_dir: state.workDir,
+      scope: $("polishScope").value,
+      strength: $("polishStrength").value,
+      index: state.index,
+      freeze_all_2d: false,
+      allow_manual: true,
+      max_manual_shift: 0.03,
+      categories: ["hip_width"],
+    });
+    const last = await (await fetch("/api/last")).json();
+    state.frames = last.frames;
+    renderFrames(); drawCanvas();
+    refreshPolishUi(last);
+    setLog(formatAnatomyReport(res.report, res.backup));
+    const b = res.report.before.hip_width, a = res.report.after.hip_width;
+    setStatus(`胯宽归正完成：${b.min.toFixed(3)}..${b.max.toFixed(3)}m → ${a.min.toFixed(3)}..${a.max.toFixed(3)}m（肩/臂未动）；不满意可「回退微调」`, "ok");
+  } catch (e) { setStatus("胯宽归正失败: " + e.message, "err"); setLog(e.message); }
+  refreshPolishUi();
+};
+
 $("btnBake").onclick = async () => {
   if (!state.workDir) { setStatus("请先抽帧", "err"); return; }
   $("btnBake").disabled = true;
@@ -1431,16 +1657,23 @@ $("btnBake").onclick = async () => {
       fps: parseFloat($("fps").value) || 24,
       hand_pose: $("handPose").value,
       blend_path: $("blendPath").value.trim() || null,
+      character_height: parseFloat($("characterHeight").value) || 1.6,
     });
-    setLog(res.log);
+    setLog((res.create_log ? res.create_log + "\n" : "") + res.log);
     if (res.ok) {
-      setStatus(`已写入 Action「${res.action_name}」到 ${res.blend_path}（备份：${res.backup}）`, "ok");
+      const prefix = res.created_blend ? `已按当前骨架新建 ${res.character_height}m 人物模型并写入 ` : "已写入 ";
+      setStatus(`${prefix}Action「${res.action_name}」到 ${res.blend_path}（备份：${res.backup}）`, "ok");
     } else {
       setStatus("Blender 执行失败，见日志", "err");
     }
   } catch (e) { setStatus("写入失败: " + e.message, "err"); setLog(e.message); }
   $("btnBake").disabled = false;
 };
+
+$("characterHeight").addEventListener("input", () => {
+  const h = parseFloat($("characterHeight").value) || 1.6;
+  $("newBlendPreview").value = `inside_boy_${h}m.blend`;
+});
 
 initThree();
 if (new URLSearchParams(location.search).get("view") === "3d") setView("3d");
