@@ -578,6 +578,97 @@ def anatomy_polish(work: Path, scope: str = "all", strength: str = "standard",
     return {"report": report, "backup": backup.name, "last_polish": poses["last_polish"]}
 
 
+def swap_name_lr(name: str) -> str:
+    """Swap the _l/_r suffix of a 2D keypoint or 3D joint (centerline unchanged)."""
+    if name.endswith("_l"):
+        return name[:-2] + "_r"
+    if name.endswith("_r"):
+        return name[:-2] + "_l"
+    return name
+
+
+def mirror_3d_joints(joints: dict[str, Any]) -> dict[str, Any]:
+    """Reflect a pose across the sagittal plane (Y -> -Y) and swap L/R names.
+
+    Reflection is an isometry, so all fixed bone lengths are preserved exactly.
+    """
+    return {swap_name_lr(k): [float(v[0]), -float(v[1]), float(v[2])]
+            for k, v in joints.items()}
+
+
+def mirror_half_cycle(work: Path, start_frame: int | None = None) -> dict:
+    """Generate the second half of a half-cycle symmetric motion from the first half.
+
+    Works for any left/right alternating cycle (running, walking, climbing, ...).
+    For 10 frames (start_frame=5), frames 0..4 generate 5..9: 2D keypoints swap
+    their left/right identity without flipping the image (the subject keeps facing
+    the same way), while 3D joints reflect across the sagittal plane (Y -> -Y)
+    and swap L/R names.  With an odd frame count the exact center frame is kept.
+    Uses the shared polish backup so 「回退微调」 restores the previous state.
+    """
+    poses_path = work / "poses.json"
+    poses = json.loads(poses_path.read_text(encoding="utf-8"))
+    frames = poses["frames"]
+    n = len(frames)
+    if n < 2:
+        raise ValueError("至少需要 2 帧才能做半周期对称")
+    dst_start = n - n // 2 if start_frame is None else int(start_frame)
+    if not (1 <= dst_start <= n - 1):
+        raise ValueError(f"后半段起始帧需在 1..{n - 1} 之间")
+    src_count = n - dst_start
+
+    backup, stamp = _next_polish_backup(work, poses_path)
+    first_u = float(frames[0]["keypoints"]["pelvis"][0])
+    changed = []
+    manual = poses.setdefault("manual_edits", {})
+    max_bone_error = 0.0
+    for i in range(src_count):
+        src, dst = frames[i], frames[dst_start + i]
+        kp = swap_lr_2d(src["keypoints"])
+        src_j3 = src.get("keypoints3d")
+        if src_j3:
+            J3 = mirror_3d_joints(src_j3)
+            meta = dict(src.get("pose3d") or {})
+            if meta:
+                meta["u0"] = round(float(kp["pelvis"][0]), 5)
+                meta["facing"] = src.get("facing", meta.get("facing", "right"))
+        else:
+            facing = src.get("facing", "right")
+            solved = solve_3d_for_frame(kp, facing, src.get("pose3d"), first_u)
+            J3, meta = solved["joints"], solved
+        max_bone_error = max(max_bone_error, pose3d.max_bone_error(J3))
+        dst["keypoints"] = kp
+        dst["keypoints3d"] = J3
+        dst["pose3d"] = meta
+        dst["facing"] = src.get("facing", dst.get("facing", "right"))
+        dst["detected"] = True
+        dst["warnings"] = sanity_check(kp)
+        # Freeze generated points so later programmatic polish preserves symmetry.
+        manual[str(dst_start + i)] = sorted(set(KEYPOINTS) | set(J3))
+        changed.append(dst_start + i)
+
+    poses["last_polish"] = {
+        "backup": backup.name,
+        "at": stamp,
+        "mode": "mirror_half",
+        "start_frame": dst_start,
+        "source_frames": [0, src_count - 1],
+        "target_frames": [dst_start, n - 1],
+    }
+    poses_path.write_text(json.dumps(poses, ensure_ascii=False, indent=2), encoding="utf-8")
+    _redraw_previews(work, frames, changed)
+    return {
+        "backup": backup.name,
+        "frames": n,
+        "start_frame": dst_start,
+        "source_frames": list(range(src_count)),
+        "target_frames": changed,
+        "center_frame": dst_start - 1 if src_count < dst_start else None,
+        "bone_error": round(max_bone_error, 6),
+        "last_polish": poses["last_polish"],
+    }
+
+
 def undo_polish(work: Path) -> dict:
     """Restore the exact poses.json from the last polish backup."""
     poses_path = work / "poses.json"
@@ -808,6 +899,14 @@ class Handler(BaseHTTPRequestHandler):
                 b = self._json_body()
                 res = swap_sides(Path(b["work_dir"]), b.get("scope", "frame"),
                                  int(b.get("index", 0)))
+                self._json(res)
+                return
+
+            if url.path == "/api/mirror_half":
+                b = self._json_body()
+                start = b.get("start_frame")
+                res = mirror_half_cycle(Path(b["work_dir"]),
+                                        None if start is None else int(start))
                 self._json(res)
                 return
 

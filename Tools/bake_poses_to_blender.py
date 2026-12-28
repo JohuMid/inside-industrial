@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import statistics
 import sys
 from pathlib import Path
 
@@ -34,6 +35,7 @@ from mathutils import Matrix, Quaternion, Vector
 TOOLS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS_DIR))
 from pose_common import BONE_TARGETS, REST_JOINTS, SIDE_Y, validate_poses_data  # noqa: E402
+from pose3d import BONE_LENGTHS, REST3D  # noqa: E402
 
 ARMATURE_NAME = "InsideBoy_Armature"
 ANIMATED_BONES = tuple(BONE_TARGETS.keys())
@@ -52,6 +54,35 @@ def bone_targets_for(arm_obj):
     if "Foot.L" in arm_obj.data.bones and "Foot.R" in arm_obj.data.bones:
         return {**BONE_TARGETS, **LEGACY_FOOT_TARGETS}
     return BONE_TARGETS
+
+
+# Core bones whose definition is shared by the pose3d reference rig, the legacy
+# 51-bone rig and the rebuilt v2 rig.  Foot/Toe and fingers are excluded because
+# their segmentation differs between rigs.
+SCALE_BONES = (
+    "Pelvis", "Spine", "Chest", "Neck", "Head",
+    "UpperArm.L", "Forearm.L", "Hand.L",
+    "UpperArm.R", "Forearm.R", "Hand.R",
+    "Thigh.L", "Shin.L", "Thigh.R", "Shin.R",
+)
+
+
+def infer_rig_transform(arm, scale_override: float | None = None) -> tuple[float, Vector]:
+    """Return (scale, offset) mapping pose3d reference joints into armature space.
+
+    pose3d solves in the reference rig's space (pelvis at origin, ~1.125m tall).
+    Target rigs may be uniformly scaled (e.g. the 1.6m v2 rig) and may place the
+    pelvis rest head above the armature origin instead of offsetting the armature
+    object to hip height.  A bone-length median gives the scale and the target
+    pelvis rest head gives the offset, leaving the legacy rig unchanged (1, 0).
+    """
+    ratios = [arm.bones[n].length / BONE_LENGTHS[n] for n in SCALE_BONES
+              if n in arm.bones and n in BONE_LENGTHS and BONE_LENGTHS[n] > 1e-6]
+    scale = float(scale_override) if scale_override is not None else (
+        float(statistics.median(ratios)) if ratios else 1.0)
+    ref_pelvis = Vector(REST3D["pelvis"])
+    target_pelvis = arm.bones["Pelvis"].head_local.copy() if "Pelvis" in arm.bones else Vector((0.0, 0.0, 0.0))
+    return scale, target_pelvis - scale * ref_pelvis
 
 
 def parse_args():
@@ -78,9 +109,10 @@ def parse_args():
                     help="finger pose template sampled from the library actions "
                          "(only for legacy rigs that still have finger bones): "
                          "none=no finger curves (default), fist=Run grip, grip=Hang rope grip")
-    ap.add_argument("--scale", type=float, default=1.0,
-                    help="uniform scale of the armature rest pose relative to pose3d reference "
-                         "(e.g. 1.422 for a 1.6m character built from the 1.125m base rig)")
+    ap.add_argument("--scale", type=float, default=None,
+                    help="override the scale of the armature rest pose relative to the pose3d "
+                         "reference (default: inferred from shared core bone lengths, e.g. ~1.41 "
+                         "for a 1.6m character)")
     return ap.parse_args(argv)
 
 
@@ -337,10 +369,13 @@ def main() -> int:
     arm_obj = bpy.data.objects.get(ARMATURE_NAME)
     if arm_obj is None or arm_obj.type != "ARMATURE":
         raise RuntimeError(f"Armature '{ARMATURE_NAME}' not found in the open .blend")
+    rig_scale, rig_offset = infer_rig_transform(arm_obj.data, args.scale)
     targets = bone_targets_for(arm_obj)
     animated = tuple(targets.keys())
     print(f"Rig mapping: {len(animated)} bones"
           + (" (legacy Foot+Toe)" if "Foot.L" in targets else " (Toe only)"))
+    print(f"Rig transform: scale={rig_scale:.5f} "
+          f"offset=({rig_offset.x:.4f}, {rig_offset.y:.4f}, {rig_offset.z:.4f})")
 
     fps = args.fps or bpy.context.scene.render.fps
     in_place = not args.root_motion
@@ -406,8 +441,7 @@ def main() -> int:
             T, scale = map_targets(pf["keypoints"], facing, in_place, first_pelvis_u,
                                    args.match_screen_facing)
             err3 = -1.0
-        if abs(args.scale - 1.0) > 1e-6:
-            T = {k: v * args.scale for k, v in T.items()}
+        T = {k: rig_offset + rig_scale * v for k, v in T.items()}
         Q, M = solve_pose(arm_obj.data, T, targets)
         # Keep quaternion hemisphere consistent between consecutive keys.
         for name in animated:

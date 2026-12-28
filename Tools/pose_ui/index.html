@@ -97,6 +97,16 @@
   #labelLayer { position:absolute; inset:0; pointer-events:none; overflow:hidden; }
   #labelLayer span { position:absolute; color:#dce4f0; font:10px monospace; background:rgba(10,14,20,.62);
     padding:1px 3px; border-radius:3px; white-space:nowrap; transform:translate(0,-100%); }
+  .subgroup + .subgroup { border-top:1px solid var(--line); margin-top:10px; padding-top:9px; }
+  .subgroup-title { display:flex; align-items:center; gap:6px; color:var(--text);
+    font-size:11px; font-weight:600; margin-bottom:7px; }
+  .subgroup-title .sub { color:var(--muted); font-size:10px; font-weight:400; }
+  .param-box { background:#15181f; border:1px solid var(--line); border-radius:6px;
+    padding:8px 9px 4px; margin-top:8px; }
+  .param-box .subgroup-title { margin-bottom:2px; }
+  .param-caption { color:var(--muted); font-size:10px; line-height:1.5; margin-top:6px; }
+  #btnMirrorHalf, #btnPolishUndo { width:100%; }
+  #btnPolishUndo { border-color:#556074; }
 </style>
 </head>
 <body>
@@ -152,33 +162,48 @@
   </div>
 
   <div class="group">
-    <div class="group-title"><span class="num">03</span> 微调 <span class="help" data-tip="「骨长修正」抵消手动拖动的连带影响（骨长、手掌/脚尖、刚性髋、孤立跳变）；「人体归正」跨帧统一肩宽/腿长/头长、修正 X/O 腿与甩臂幅度。手工拖过的点默认完全冻结，每次操作自动备份，共用「回退微调」。">?</span></div>
-    <div class="btn-grid">
-      <button id="btnPolish" type="button" disabled>骨长修正</button>
-      <button id="btnAnatomyPolish" type="button" disabled>人体归正</button>
-      <button id="btnAnatomyAudit" type="button" disabled>体态体检</button>
-      <button id="btnPolishUndo" type="button" disabled>回退微调</button>
+    <div class="group-title"><span class="num">03</span> 微调 <span class="help" data-tip="程序修正：骨长修正 / 人体归正 / 体态体检 / 胯宽归正，共用下方参数；半周期对称：由前半段镜像生成后半段，适用于跑步、行走等左右交替动作。手工拖过的点默认冻结，所有操作自动备份并共用「回退微调」。">?</span></div>
+
+    <div class="subgroup">
+      <div class="subgroup-title">程序修正 <span class="help" data-tip="骨长修正：抵消手动拖动的骨长/手掌脚尖/刚性髋/孤立跳变副作用；人体归正：跨帧统一肩宽/腿长/头长，修正 X/O 腿与甩臂；体态体检：只报告不改动；胯宽归正：仅扩胯并让膝踝跟随。">?</span></div>
+      <div class="btn-grid">
+        <button id="btnPolish" type="button" disabled>骨长修正</button>
+        <button id="btnAnatomyPolish" type="button" disabled>人体归正</button>
+        <button id="btnAnatomyAudit" type="button" disabled>体态体检</button>
+        <button id="btnHipWidth" type="button" disabled title="只把胯宽从骨架默认的 0.106m 扩到约肩宽的 83%（≈0.148m），并让膝/踝/脚掌横向自然跟随；肩膀、手臂、膝角完全不动。可一键回退。">胯宽归正</button>
+      </div>
+      <div class="param-box">
+        <div class="subgroup-title">修正参数 <span class="sub">骨长修正 / 人体归正共用</span></div>
+        <div class="fields">
+          <div><label>范围</label><select id="polishScope">
+            <option value="all" selected>全段</option><option value="frame">当前帧</option>
+          </select></div>
+          <div><label>强度</label><select id="polishStrength">
+            <option value="standard" selected>标准</option><option value="conservative">保守</option>
+          </select></div>
+        </div>
+        <div class="chips" title="人体归正的修正项">
+          <label class="chip"><input id="anatProp" type="checkbox" checked> 比例</label>
+          <label class="chip"><input id="anatLegs" type="checkbox" checked> X/O 腿</label>
+          <label class="chip"><input id="anatArms" type="checkbox" checked> 甩臂</label>
+          <span class="help" data-tip="比例：肩宽/头长/骨盆高度跨帧一致；X/O 腿：膝盖向内扣或外翻归正、限制膝角；甩臂：上臂摆角与肘部弯曲落在合理生理范围。">?</span>
+        </div>
+        <label class="check"><input id="polishFreeze2d" type="checkbox"> 冻结全部 2D 点 <span class="help" data-tip="保护升级前手工调好、无编辑记录的存量点；勾选后只修深度 Y 与派生关节，2D 上的甩臂幅度不会改变，且骨长修正会受限。">?</span></label>
+        <label class="check"><input id="anatomyAllowManual" type="checkbox"> 允许限幅修正手工点 <span class="help" data-tip="默认完全冻结手工点。勾选后人体约束可修正手工点，上限 3D 2cm / 2D 1.2%，并在报告中列出修正数量；可一键回退。">?</span></label>
+      </div>
     </div>
-    <div class="row" style="margin-top:6px;align-items:center">
-      <button id="btnHipWidth" type="button" disabled>胯宽归正</button>
-      <span class="help" style="flex:0 0 auto" data-tip="只把胯宽从骨架默认的 0.106m 扩到约肩宽的 83%（≈0.148m），并让膝/踝/脚掌横向自然跟随；肩膀、手臂、膝角完全不动。会自动限幅修正已手工调过的胯点（≤3cm），每次自动备份，可一键「回退微调」。">?</span>
+
+    <div class="subgroup">
+      <div class="subgroup-title">半周期对称 <span class="sub">左右交替动作</span> <span class="help" data-tip="适用于前半段与后半段左右互换的周期动作（跑步、行走、攀爬等）。2D 交换左右关键点、画面不翻转；3D 沿矢状面镜像（Y→-Y）。生成点自动冻结以保持对称，自动备份可回退。">?</span></div>
+      <button id="btnMirrorHalf" type="button" disabled>半周期对称（前半→后半）</button>
+      <label>后半段起始帧（0 起） <span class="help" data-tip="留空 = 自动按帧数一半：10 帧时前半 0~4 生成 5~9。填数字可自定义半周期位置，例如 8 帧填 4；奇数帧时正中一帧保留原样。">?</span></label>
+      <input id="mirrorStart" type="number" min="1" placeholder="留空 = 自动（帧数一半）">
+      <div class="param-caption">前半段镜像生成后半段；生成点自动冻结，可用下方「回退微调」还原</div>
     </div>
-    <div class="fields" style="margin-top:8px">
-      <div><label>范围</label><select id="polishScope">
-        <option value="all" selected>全段</option><option value="frame">当前帧</option>
-      </select></div>
-      <div><label>强度</label><select id="polishStrength">
-        <option value="standard" selected>标准</option><option value="conservative">保守</option>
-      </select></div>
+
+    <div class="subgroup">
+      <button id="btnPolishUndo" type="button" disabled>↶ 回退微调（上一步）</button>
     </div>
-    <div class="chips" title="人体归正的修正项">
-      <label class="chip"><input id="anatProp" type="checkbox" checked> 比例</label>
-      <label class="chip"><input id="anatLegs" type="checkbox" checked> X/O 腿</label>
-      <label class="chip"><input id="anatArms" type="checkbox" checked> 甩臂</label>
-      <span class="help" data-tip="比例：肩宽/头长/骨盆高度跨帧一致；X/O 腿：膝盖向内扣或外翻归正、限制膝角；甩臂：上臂摆角与肘部弯曲落在跑步生理范围。">?</span>
-    </div>
-    <label class="check" style="margin-top:8px"><input id="polishFreeze2d" type="checkbox"> 冻结全部 2D 点 <span class="help" data-tip="保护升级前手工调好、无编辑记录的存量点；勾选后只修深度 Y 与派生关节，2D 上的甩臂幅度不会改变，且骨长修正会受限。">?</span></label>
-    <label class="check"><input id="anatomyAllowManual" type="checkbox"> 允许限幅修正手工点 <span class="help" data-tip="默认完全冻结手工点。勾选后人体约束可修正手工点，上限 3D 2cm / 2D 1.2%，并在报告中列出修正数量；可一键回退。">?</span></label>
   </div>
 
   <div class="group actions">
@@ -1487,10 +1512,11 @@ function refreshPolishUi(last) {
   $("btnAnatomyAudit").disabled = !state.workDir;
   $("btnAnatomyPolish").disabled = !state.workDir;
   $("btnHipWidth").disabled = !state.workDir;
+  $("btnMirrorHalf").disabled = !state.workDir;
   $("btnPolishUndo").disabled = !lp || !lp.backup;
   $("btnPolishUndo").title = lp && lp.backup
-    ? `回退到 ${lp.at} 微调前的备份（${lp.backup}）`
-    : "暂无可回退的微调";
+    ? `回退到 ${lp.at} 操作前的备份（${lp.backup}）`
+    : "暂无可回退的微调/对称操作";
 }
 function formatPolishReport(r, backup) {
   const lines = [
@@ -1536,10 +1562,42 @@ $("btnPolishUndo").onclick = async () => {
     state.frames = last.frames;
     renderFrames(); drawCanvas();
     refreshPolishUi(last);
-    setLog(`已回退到微调前备份：${res.restored_from}` +
-      (res.remaining_undo ? "\n仍有更早的微调备份可继续回退" : "\n已回到无微调记录状态"));
+    setLog(`已回退到操作前备份：${res.restored_from}` +
+      (res.remaining_undo ? "\n仍有更早的备份可继续回退" : "\n已回到无微调记录状态"));
     setStatus(`已回退微调（${res.restored_from}）`, "ok");
   } catch (e) { setStatus("回退失败: " + e.message, "err"); setLog(e.message); }
+  refreshPolishUi();
+};
+
+$("btnMirrorHalf").onclick = async () => {
+  if (!state.workDir) { setStatus("请先抽帧", "err"); return; }
+  const rawStart = $("mirrorStart").value.trim();
+  const body = { work_dir: state.workDir };
+  if (rawStart) {
+    const start = parseInt(rawStart, 10);
+    if (!Number.isInteger(start) || start < 1) {
+      setStatus("后半段起始帧需为 ≥1 的整数（0 起编号）", "err"); return;
+    }
+    body.start_frame = start;
+  }
+  $("btnMirrorHalf").disabled = true;
+  setStatus("正在生成后半段对称姿态…");
+  try {
+    const res = await api("/api/mirror_half", body);
+    const last = await (await fetch("/api/last")).json();
+    state.frames = last.frames;
+    renderFrames(); drawCanvas();
+    refreshPolishUi(last);
+    const srcTxt = `${res.source_frames[0]}~${res.source_frames[res.source_frames.length - 1]}`;
+    const dstTxt = `${res.target_frames[0]}~${res.target_frames[res.target_frames.length - 1]}`;
+    const centerTxt = res.center_frame == null
+      ? "" : `\n  中心帧 #${res.center_frame} 保留原样（无严格半周期对应）`;
+    setLog(`半周期对称完成（${res.frames} 帧）\n` +
+      `  源帧: #${srcTxt} → 生成帧: #${dstTxt}（2D 左右互换，3D 矢状面镜像）\n` +
+      `  最大骨长误差: ${res.bone_error.toFixed(6)}m；生成点已冻结以保持对称${centerTxt}\n` +
+      `  备份: ${res.backup}（点「回退微调」可精确还原）`);
+    setStatus(`已由前半段 #${srcTxt} 生成后半段 #${dstTxt}；不满意可「回退微调」`, "ok");
+  } catch (e) { setStatus("半周期对称失败: " + e.message, "err"); setLog(e.message); }
   refreshPolishUi();
 };
 
