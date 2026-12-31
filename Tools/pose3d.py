@@ -1,7 +1,8 @@
 """Fixed-bone-length 3D joint solver for InsideBoy video->Blender retargeting.
 
-The character in Assets/Characters/InsideBoy/inside_boy.blend is a real 3D rig:
-every bone has a constant length (see BONE_LENGTHS below, exported from Blender).
+The recognition prior is the canonical 1.62 m arms-down InsideBoy skeleton from
+reference_rig.py (BONE_LENGTHS / REST3D below).  Baking into the actual .blend
+armatures is handled by bake_poses_to_blender.py via a uniform rig scale.
 A 2D keypoint detection only gives an X/Z projection, so a naive 2.5D mapping
 stretches or squashes limbs whenever the projected segment is shorter/longer
 than the physical bone.  This module solves 3D joint positions that:
@@ -23,74 +24,15 @@ from typing import Any
 
 import numpy as np
 
-# Exact bone lengths from InsideBoy_Armature (Blender 5.2, meters).
-BONE_LENGTHS: dict[str, float] = {
-    "Pelvis": 0.12216, "Spine": 0.13161, "Chest": 0.03667,
-    "Neck": 0.04133, "Head": 0.21191,
-    "Clavicle.L": 0.08996, "UpperArm.L": 0.14315, "Forearm.L": 0.13893, "Hand.L": 0.05698,
-    "Clavicle.R": 0.08996, "UpperArm.R": 0.14315, "Forearm.R": 0.13893, "Hand.R": 0.05698,
-    "Thigh.L": 0.25852, "Shin.L": 0.25520, "Foot.L": 0.10094, "Toe.L": 0.05252,
-    "Thigh.R": 0.25852, "Shin.R": 0.25520, "Foot.R": 0.10094, "Toe.R": 0.05252,
-}
+# Active recognition prior (INSIDE_RIG_PRIOR=legacy|table, default legacy).
+# 'legacy' matches the existing .blend T-pose rigs and annotated poses.json;
+# 'table' is the 1.62 m arms-down canonical skeleton in reference_rig.py.
+from reference_rig import (
+    ACTIVE_PRIOR, BONE_LENGTHS, CLEARANCE_FALLBACK, CLEARANCE_RANGE,
+    EDGES, HIP_RATIO_MIN, HIP_TARGET_HALF, REST3D, TARGET_Y as _TARGET_Y,
+)
 
-# Rest joint positions (armature space: +X forward, +Z up, +Y left).
-REST3D: dict[str, list[float]] = {
-    "pelvis": [0.0, 0.0, 0.0],
-    "pelvis_tail": [0.0, 0.0, 0.12216],
-    "chest": [0.0, 0.0, 0.25377],
-    "neck": [0.0, 0.0, 0.29044],
-    "head_base": [0.0, 0.0, 0.33177],
-    "head": [0.0, 0.0, 0.43772],
-    "head_top": [0.0, 0.0, 0.54368],
-    "shoulder_l": [-0.00574, 0.08954, 0.26020],
-    "elbow_l": [-0.00574, 0.23267, 0.25777],
-    "wrist_l": [-0.00574, 0.37158, 0.25506],
-    "hand_end_l": [-0.00574, 0.42847, 0.25194],
-    "shoulder_r": [-0.00574, -0.08954, 0.26020],
-    "elbow_r": [-0.00574, -0.23267, 0.25777],
-    "wrist_r": [-0.00574, -0.37158, 0.25506],
-    "hand_end_r": [-0.00574, -0.42847, 0.25194],
-    "hip_l": [-0.00281, 0.05283, -0.02845],
-    "knee_l": [-0.01487, 0.06366, -0.28646],
-    "ankle_l": [-0.02089, 0.08153, -0.54096],
-    "toe_base_l": [0.07266, 0.08855, -0.57820],
-    "toe_end_l": [0.12493, 0.09254, -0.58146],
-    "hip_r": [-0.00281, -0.05283, -0.02845],
-    "knee_r": [-0.01487, -0.06366, -0.28646],
-    "ankle_r": [-0.02089, -0.08153, -0.54096],
-    "toe_base_r": [0.07266, -0.08855, -0.57820],
-    "toe_end_r": [0.12493, -0.09254, -0.58146],
-}
-
-# (parent_joint, child_joint, bone_name) -- length taken from BONE_LENGTHS.
-EDGES: list[tuple[str, str, str]] = [
-    ("pelvis", "pelvis_tail", "Pelvis"),
-    ("pelvis_tail", "chest", "Spine"),
-    ("chest", "neck", "Chest"),
-    ("neck", "head_base", "Neck"),
-    ("head_base", "head_top", "Head"),
-    ("chest", "shoulder_l", "Clavicle.L"),
-    ("shoulder_l", "elbow_l", "UpperArm.L"),
-    ("elbow_l", "wrist_l", "Forearm.L"),
-    ("wrist_l", "hand_end_l", "Hand.L"),
-    ("chest", "shoulder_r", "Clavicle.R"),
-    ("shoulder_r", "elbow_r", "UpperArm.R"),
-    ("elbow_r", "wrist_r", "Forearm.R"),
-    ("wrist_r", "hand_end_r", "Hand.R"),
-    # Blender's InsideBoy_Armature has no HipOffset bones: Thigh.L/R are direct
-    # children of Pelvis and their heads can be offset laterally in pose space.
-    # Keeping pelvis->hip as a rigid length edge locked hip width to 0.1057 m
-    # (59% of shoulder width) and caused the opposite hip to snap back when
-    # either hip was dragged.  They stay in DISPLAY_EDGES for rendering only.
-    ("hip_l", "knee_l", "Thigh.L"),
-    ("knee_l", "ankle_l", "Shin.L"),
-    ("ankle_l", "toe_base_l", "Foot.L"),
-    ("toe_base_l", "toe_end_l", "Toe.L"),
-    ("hip_r", "knee_r", "Thigh.R"),
-    ("knee_r", "ankle_r", "Shin.R"),
-    ("ankle_r", "toe_base_r", "Foot.R"),
-    ("toe_base_r", "toe_end_r", "Toe.R"),
-]
+_PELVIS_TO_HEAD = REST3D["head_top"][2] - REST3D["pelvis"][2]
 
 EDGE_LENGTHS: list[tuple[str, str, float]] = []
 for _a, _b, _bone in EDGES:
@@ -101,14 +43,11 @@ for _a, _b, _bone in EDGES:
     EDGE_LENGTHS.append((_a, _b, _len))
 # Human hip width ≈ 0.80–0.85 of shoulder width (rest 0.1057 / 0.1791 = 0.59
 # was visibly too narrow).  Lateral half-width used as the default target.
-_HIP_TARGET_HALF = 0.074
-
 # Body-relative bounds for interactive hip edits.  There is no rigid pelvis->hip
 # bone, so without these limits a dragged hip can be placed anywhere (and the
 # leg chain just stretches after it).  All bounds scale with the CURRENT frame's
 # shoulder width, so they follow the character's proportions rather than the
 # rest skeleton.  Values are chosen to cover all existing hand-adjusted frames.
-HIP_RATIO_MIN = 0.65       # min total hip width / shoulder width
 HIP_RATIO_MAX = 1.15       # max total hip width / shoulder width
 HIP_X_RATIO = 0.75         # max |hip.x - pelvis.x| / shoulder_half
 HIP_Z_MIN_RATIO = -1.10    # min (hip.z - pelvis.z) / shoulder_half
@@ -159,8 +98,10 @@ DERIVED_JOINTS: tuple[str, ...] = tuple(
     k for k in ALL_JOINTS if k not in set(KP2_TO_JOINT3.values()))
 
 # Anchor weights (X/Z fit) and lateral depth targets for PBD.
+from reference_rig import CHEST_ANCHOR_W  # noqa: E402
+
 _ANCHOR_W: dict[str, float] = {
-    "pelvis": 1.00, "chest": 1.00, "neck": 1.00, "head_top": 1.00,
+    "pelvis": 1.00, "neck": 1.00, "head_top": 1.00,
     "shoulder_l": 0.85, "shoulder_r": 0.85,
     "elbow_l": 0.75, "elbow_r": 0.75,
     "wrist_l": 1.00, "wrist_r": 1.00,
@@ -169,22 +110,33 @@ _ANCHOR_W: dict[str, float] = {
     "ankle_l": 1.00, "ankle_r": 1.00,
     "toe_base_l": 1.00, "toe_base_r": 1.00,
 }
-
-# A side-view pose has both arms near the sagittal planes of each shoulder;
-# the rest T-pose lateral Y values must NOT be used as targets here.
-_TARGET_Y: dict[str, float] = {
-    "pelvis": 0.0, "pelvis_tail": 0.0, "chest": 0.0,
-    "neck": 0.0, "head_base": 0.0, "head": 0.0, "head_top": 0.0,
-    "shoulder_l": 0.085, "elbow_l": 0.095, "wrist_l": 0.105, "hand_end_l": 0.112,
-    "shoulder_r": -0.085, "elbow_r": -0.095, "wrist_r": -0.105, "hand_end_r": -0.112,
-    "hip_l": 0.074, "knee_l": 0.078, "ankle_l": 0.080, "toe_base_l": 0.085, "toe_end_l": 0.088,
-    "hip_r": -0.074, "knee_r": -0.078, "ankle_r": -0.080, "toe_base_r": -0.085, "toe_end_r": -0.088,
-}
+if CHEST_ANCHOR_W > 0:
+    _ANCHOR_W["chest"] = CHEST_ANCHOR_W
 
 GROUND_Z = REST3D["toe_end_l"][2]
+# Height of the ankle joint above the ground in the reference skeleton (~4 cm).
+# The ankle keypoint is a joint, not a contact point: when a foot is flat the
+# sole under the heel touches the ground while the ankle sits this much above
+# it.  Treating the lowest of (ankle, toe) as the ground line dragged the whole
+# character down by up to ANKLE_SOLE (~6-8 cm on the rig) on flat-foot frames,
+# which read as a permanent crouch.  See `_ground_v` / `_ground_shift`.
+ANKLE_SOLE = float(REST3D["ankle_l"][2] - GROUND_Z)
 _EIDX = [(_JIDX[a], _JIDX[b], L) for a, b, L in EDGE_LENGTHS]
 _Y_VEC = np.array([_TARGET_Y[k] for k in ALL_JOINTS], dtype=np.float64)
 _REST_VEC = np.array([REST3D[k] for k in ALL_JOINTS], dtype=np.float64)
+
+
+def _ground_v(kp: dict, scale: float) -> float:
+    """Image-space ground line v (normalized) for the requested 2D->3D scale.
+
+    For each foot the lowest contact candidate is either the toe (forefoot /
+    toe-off) or the heel under the ankle (ankle keypoint raised by its rest
+    height above the sole).  The ground line is the largest (lowest on screen)
+    of those candidates across both feet.
+    """
+    off = ANKLE_SOLE / max(float(scale), 1e-4)
+    return max(float(kp["ankle_l"][1]) + off, float(kp["ankle_r"][1]) + off,
+               float(kp["toe_l"][1]), float(kp["toe_r"][1]))
 
 
 def joint_dict(P: np.ndarray) -> dict[str, list[float]]:
@@ -322,10 +274,36 @@ def _project_lengths(P: np.ndarray, anchor_w: np.ndarray, iters: int = 100,
     return P
 
 
+def _straighten_head_chain(P: np.ndarray) -> np.ndarray:
+    """Keep neck -> head_base -> head_top collinear with exact Neck/Head lengths.
+
+    head_base is a hidden derived joint constrained only by two sphere edges
+    (neck radius Neck, head_top radius Head); the solver otherwise flips it to
+    either side of the neck->head_top axis between frames (Neck/Head bones jump
+    ~50 deg in Blender).  Aligning it shifts head_top radially by only ~1-2 cm.
+    """
+    P = P.copy()
+    i_n, i_b, i_t = _JIDX["neck"], _JIDX["head_base"], _JIDX["head_top"]
+    d = P[i_t] - P[i_n]
+    n = float(np.linalg.norm(d))
+    if n < 1e-8:
+        return P
+    u = d / n
+    P[i_b] = P[i_n] + u * BONE_LENGTHS["Neck"]
+    P[i_t] = P[i_b] + u * BONE_LENGTHS["Head"]
+    P[_JIDX["head"]] = 0.5 * (P[i_b] + P[i_t])
+    return P
+
+
 def _ground_shift(P: np.ndarray) -> np.ndarray:
-    feet = [_JIDX[k] for k in ("ankle_l", "ankle_r", "toe_base_l", "toe_end_l",
-                               "toe_base_r", "toe_end_r")]
-    lowest = min(float(P[i, 2]) for i in feet)
+    # Contact points are the toe tips/joints and the heel under each ankle,
+    # not the ankle joint itself (see ANKLE_SOLE).
+    lows = []
+    for s in ("l", "r"):
+        lows.append(float(P[_JIDX[f"ankle_{s}"], 2]) - ANKLE_SOLE)
+        lows.append(float(P[_JIDX[f"toe_base_{s}"], 2]))
+        lows.append(float(P[_JIDX[f"toe_end_{s}"], 2]))
+    lowest = min(lows)
     P = P.copy()
     P[:, 2] += (GROUND_Z - lowest)
     return P
@@ -336,11 +314,16 @@ def _initial_layout(anchors: dict[str, np.ndarray], P: np.ndarray) -> np.ndarray
     P = P.copy()
     for k, v in anchors.items():
         P[_JIDX[k]] = v
+    # For the arms-down table prior, chest is the shoulder-line joint: anchor it
+    # at the shoulder midpoint so a compressed 2D torso cannot fold the neck
+    # backwards below the chest.  Legacy prior keeps its original behavior.
+    if CHEST_ANCHOR_W > 0:
+        P[_JIDX["chest"]] = 0.5 * (P[_JIDX["shoulder_l"]] + P[_JIDX["shoulder_r"]])
     for ia, ib, L in _EIDX:
         d = P[ib] - P[ia]
         if ALL_JOINTS[ib] in ("hand_end_l", "hand_end_r"):
-            # The rest hand points along ±Y, so using the rest hand_end as the
-            # child point folds the hand back onto the forearm. Extend the arm.
+            # Hand has no 2D anchor: extend it along the forearm direction so
+            # the wrist never folds back onto the arm.
             s = ALL_JOINTS[ib][-1]
             d = P[_JIDX[f"wrist_{s}"]] - P[_JIDX[f"elbow_{s}"]]
         nrm = float(np.linalg.norm(d))
@@ -365,11 +348,10 @@ def solve_3d_from_2d(kp: dict[str, list[float]], facing: str = "right",
     v = lambda k: float(kp[k][1])
     facing_sign = 1.0 if facing == "right" else -1.0
     u0 = u("pelvis") if first_pelvis_u is None else float(first_pelvis_u)
-    ground_v = max(v("ankle_l"), v("ankle_r"), v("toe_l"), v("toe_r"))
 
-    # Robust scale from head_top -> pelvis (rest 0.5437 m); refine by search below.
+    # Robust scale from head_top -> pelvis (rest 0.880 m); refine by search below.
     torso2d = abs(v("head_top") - v("pelvis"))
-    scale0 = 0.5437 / max(torso2d, 0.04)
+    scale0 = _PELVIS_TO_HEAD / max(torso2d, 0.04)
     scale0 = float(np.clip(scale0, 1.2, 6.0))
     root_x = 0.0 if in_place or not root_motion else (u("pelvis") - u0) * scale0 * facing_sign
 
@@ -380,12 +362,15 @@ def solve_3d_from_2d(kp: dict[str, list[float]], facing: str = "right",
     # The pelvis root is pinned; its Z anchor is applied via a temporary target offset.
     aw[_JIDX["pelvis"]] = 0.0
 
-    best: tuple[float, np.ndarray, float] | None = None
+    best: tuple[float, np.ndarray, float, float] | None = None
     for s in scale0 * np.linspace(0.80, 1.25, 10):
+        gv = _ground_v(kp, s)
+
         def x_of(k: str) -> float:
             return (u(k) - u("pelvis")) * s * facing_sign + root_x
+
         def z_of(k: str) -> float:
-            return (ground_v - v(k)) * s + GROUND_Z
+            return (gv - v(k)) * s + GROUND_Z
 
         tgt = np.zeros((len(ALL_JOINTS), 3), dtype=np.float64)
         tgt[:, 1] = _Y_VEC
@@ -393,9 +378,12 @@ def solve_3d_from_2d(kp: dict[str, list[float]], facing: str = "right",
             i = _JIDX[j3]
             tgt[i, 0] = x_of(k2)
             tgt[i, 2] = z_of(k2)
-        # Derived joints get rest-relative X/Z so the initial chain points sensibly.
+        # Derived joints get anchor-derived X/Z so the initial chain points sensibly.
+        if CHEST_ANCHOR_W > 0:
+            tgt[_JIDX["chest"], 0] = 0.5 * (tgt[_JIDX["shoulder_l"], 0] + tgt[_JIDX["shoulder_r"], 0])
+            tgt[_JIDX["chest"], 2] = 0.5 * (tgt[_JIDX["shoulder_l"], 2] + tgt[_JIDX["shoulder_r"], 2])
         tgt[_JIDX["pelvis_tail"], 0] = 0.5 * (tgt[_JIDX["pelvis"], 0] + tgt[_JIDX["chest"], 0])
-        tgt[_JIDX["pelvis_tail"], 2] = 0.5 * (tgt[_JIDX["pelvis"], 2] + tgt[_JIDX["neck"], 2])
+        tgt[_JIDX["pelvis_tail"], 2] = 0.5 * (tgt[_JIDX["pelvis"], 2] + tgt[_JIDX["chest"], 2])
         tgt[_JIDX["head_base"], 0] = 0.5 * (tgt[_JIDX["neck"], 0] + tgt[_JIDX["head_top"], 0])
         tgt[_JIDX["head_base"], 2] = 0.5 * (tgt[_JIDX["neck"], 2] + tgt[_JIDX["head_top"], 2])
         tgt[_JIDX["head"], 0] = tgt[_JIDX["head_top"], 0]
@@ -414,10 +402,10 @@ def solve_3d_from_2d(kp: dict[str, list[float]], facing: str = "right",
             err += w * ((P[i, 0] - tgt[i, 0]) ** 2 + (P[i, 2] - tgt[i, 2]) ** 2)
         err += 0.02 * float(np.sum((P[:, 1] - _Y_VEC) ** 2))
         if best is None or err < best[0]:
-            best = (err, P, s)
+            best = (err, P, s, gv)
 
     assert best is not None
-    _, P, scale = best
+    _, P, scale, ground_v = best
     # Final exact-length polish with the solved root pinned.
     tgt_final = np.column_stack([P[:, 0], _Y_VEC, P[:, 2]])
     aw_final = np.zeros(len(ALL_JOINTS), dtype=np.float64)
@@ -427,6 +415,7 @@ def solve_3d_from_2d(kp: dict[str, list[float]], facing: str = "right",
     P = _project_lengths(P, aw_final, iters=40, alpha=0.25, beta=0.10, target=tgt_final, rigid_hips=True)
     P = _ground_shift(P)
     P = _project_lengths(P, np.zeros(len(ALL_JOINTS)), iters=60, alpha=0.0, beta=0.0, target=P, rigid_hips=True)
+    P = _straighten_head_chain(P)
 
     # Keep in-place root X at 0 (root_motion otherwise preserves the screen trajectory).
     if in_place or not root_motion:
@@ -466,6 +455,8 @@ def _solve_3d_fixed_scale(kp: dict[str, list[float]], scale: float, facing: str,
         i = _JIDX[j3]
         tgt[i, 0] = (u(k2) - u("pelvis")) * scale * facing_sign + root_x
         tgt[i, 2] = (ground_v - v(k2)) * scale + GROUND_Z
+    if CHEST_ANCHOR_W > 0:
+        tgt[_JIDX["chest"]] = 0.5 * (tgt[_JIDX["shoulder_l"]] + tgt[_JIDX["shoulder_r"]])
     tgt[_JIDX["pelvis_tail"]] = 0.5 * (tgt[_JIDX["pelvis"]] + tgt[_JIDX["neck"]])
     tgt[_JIDX["head_base"]] = 0.5 * (tgt[_JIDX["neck"]] + tgt[_JIDX["head_top"]])
     tgt[_JIDX["head"]] = [tgt[_JIDX["head_top"], 0], _Y_VEC[_JIDX["head"]],
@@ -489,6 +480,9 @@ def _solve_3d_fixed_scale(kp: dict[str, list[float]], scale: float, facing: str,
     for k, v in preserve.items():
         P[_JIDX[k]] = v
     P = _project_lengths(P, np.zeros(len(ALL_JOINTS)), iters=60, alpha=0.0, beta=0.0, target=P, **kwargs)
+    # PBD moves head_base/head_top; refresh the derived head and keep the head
+    # chain collinear (no arbitrary side flips of the tiny Neck bone).
+    P = _straighten_head_chain(P)
     err = 0.0
     for k2, j3 in KP2_TO_JOINT3.items():
         i = _JIDX[j3]
@@ -508,7 +502,7 @@ def solve_3d_sequence(frames: list[dict[str, Any]], in_place: bool = True,
     for f in frames:
         kp = f["keypoints"]
         torso2d = abs(float(kp["head_top"][1]) - float(kp["pelvis"][1]))
-        scales0.append(float(np.clip(0.5437 / max(torso2d, 0.04), 1.2, 6.0)))
+        scales0.append(float(np.clip(_PELVIS_TO_HEAD / max(torso2d, 0.04), 1.2, 6.0)))
     med = float(np.median(scales0))
 
     def solve_all(scale: float):
@@ -518,7 +512,7 @@ def solve_3d_sequence(frames: list[dict[str, Any]], in_place: bool = True,
             kp = f["keypoints"]
             facing = f.get("facing", facing0)
             root_x = 0.0 if in_place or not root_motion else (float(kp["pelvis"][0]) - first_u) * scale * sign0
-            ground_v = max(float(kp[k][1]) for k in ("ankle_l", "ankle_r", "toe_l", "toe_r"))
+            ground_v = _ground_v(kp, scale)
             P, err = _solve_3d_fixed_scale(kp, scale, facing, root_x, first_u, ground_v)
             total += err
             # Per-frame pelvis u so 2D <-> 3D back-projection stays aligned.
@@ -538,6 +532,7 @@ def solve_3d_sequence(frames: list[dict[str, Any]], in_place: bool = True,
         P = item["P"]
         if in_place or not root_motion:
             P[:, 0] -= P[_JIDX["pelvis"], 0]
+        P = _straighten_head_chain(P)
         results.append({
             "joints": joint_dict(P),
             "scale": round(scale, 5),
@@ -547,6 +542,37 @@ def solve_3d_sequence(frames: list[dict[str, Any]], in_place: bool = True,
             "bone_error": round(max_bone_error(P), 6),
         })
     return results
+
+
+def smooth_solved_sequence(results: list[dict[str, Any]], passes: int = 2) -> None:
+    """Light temporal smoothing of solved 3D joints, in place.
+
+    RTMPose keypoint noise on the short limbs is amplified by the fixed-length
+    solve near straight elbows/knees: a 3-4 px chord jitter becomes a 30-50 deg
+    flexion flip between frames.  A binomial (1-2-1) filter over time applied
+    to the solved joint trajectories removes most of that wobble; the skeleton
+    is then projected back onto exact bone lengths.  `passes=2` attenuates a
+    24-frame run cycle by only a few percent.
+    """
+    n = len(results)
+    if n < 3 or passes < 1:
+        return
+    Ps = np.stack([dict_to_joints(r["joints"]) for r in results])
+    sm = Ps.copy()
+    for _ in range(passes):
+        nxt = sm.copy()
+        nxt[1:-1] = 0.25 * sm[:-2] + 0.5 * sm[1:-1] + 0.25 * sm[2:]
+        sm = nxt
+    for i, r in enumerate(results):
+        P = sm[i].copy()
+        P = _project_lengths(P, np.full(len(ALL_JOINTS), 0.35), iters=40,
+                             alpha=0.40, beta=0.03, target=P, rigid_hips=True)
+        P = _project_lengths(P, np.zeros(len(ALL_JOINTS)), iters=20,
+                             alpha=0.0, beta=0.0, target=P, rigid_hips=True)
+        P = _straighten_head_chain(P)
+        P[:, 0] -= P[_JIDX["pelvis"], 0]
+        r["joints"] = joint_dict(P)
+        r["bone_error"] = round(max_bone_error(P), 6)
 
 
 def constrain_hip_drag(current: dict[str, Any], desired: dict[str, Any],
@@ -664,6 +690,11 @@ def enforce_bone_lengths(joints3d: dict[str, Any], edited: list[str] | None = No
                          rigid_hips=True, hip_skip=hip_skip, pin_joints=pin)
     P = _project_lengths(P, np.zeros(len(ALL_JOINTS)), iters=15, alpha=0.0, beta=0.0,
                          target=P, rigid_hips=True, hip_skip=hip_skip, pin_joints=pin)
+    if "head" not in edited:
+        if "neck" not in edited and "head_top" not in edited:
+            P = _straighten_head_chain(P)
+        else:
+            P[_JIDX["head"]] = 0.5 * (P[_JIDX["head_base"]] + P[_JIDX["head_top"]])
     return joint_dict(P)
 
 
@@ -783,6 +814,86 @@ def _despike_series(vals: list[np.ndarray], protected: set[int],
         out[i] += shift
         fixes.append((i, round(float(np.linalg.norm(shift)), 5)))
     return out, fixes
+
+
+# Per-joint temporal smoothing factor: low-res pose estimation jitters most in
+# the head/neck/chest, while real arm/leg swing must be preserved.
+SMOOTH_FACTORS: dict[str, float] = {
+    "head_top": 1.0, "head": 1.0, "head_base": 1.0, "neck": 1.0, "chest": 1.0,
+    "shoulder_l": 1.0, "shoulder_r": 1.0,
+    "pelvis_tail": 0.6, "hip_l": 0.5, "hip_r": 0.5, "pelvis": 0.4,
+    "elbow_l": 0.3, "elbow_r": 0.3, "wrist_l": 0.3, "wrist_r": 0.3,
+    "hand_end_l": 0.3, "hand_end_r": 0.3,
+    "knee_l": 0.3, "knee_r": 0.3, "ankle_l": 0.25, "ankle_r": 0.25,
+    "toe_base_l": 0.25, "toe_base_r": 0.25, "toe_end_l": 0.25, "toe_end_r": 0.25,
+}
+
+
+def smooth_sequence(frames: list[dict[str, Any]], strength: str = "standard") -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Temporally smooth noisy 3D joints while preserving bone lengths and gait.
+
+    Neck/head/chest are smoothed strongly, limbs only lightly.  Each frame is
+    projected back onto the exact fixed-bone-length manifold and re-projected to
+    2D so both representations stay synchronized.
+    """
+    n = len(frames)
+    if n < 3:
+        raise ValueError("时序平滑至少需要 3 帧")
+    if strength not in ("standard", "conservative"):
+        raise ValueError(f"未知平滑强度: {strength}")
+    base_w = 0.25 if strength == "standard" else 0.15
+    iters = 2 if strength == "standard" else 1
+
+    def neck_bend(j3):
+        a = np.asarray(j3["neck"]) - np.asarray(j3["chest"])
+        b = np.asarray(j3["head_top"]) - np.asarray(j3["neck"])
+        na, nb = np.linalg.norm(a), np.linalg.norm(b)
+        if na < 1e-8 or nb < 1e-8:
+            return 0.0
+        return math.degrees(math.acos(max(-1.0, min(1.0, float(np.dot(a, b) / (na * nb))))))
+
+    bends_before = [neck_bend(f["keypoints3d"]) for f in frames]
+    err_before = max((max_bone_error(f["keypoints3d"]) for f in frames), default=0.0)
+
+    series = {k: [np.asarray(f["keypoints3d"][k], dtype=np.float64).copy() for f in frames]
+              for k in ALL_JOINTS if all(k in f["keypoints3d"] for f in frames)}
+    for _ in range(iters):
+        for k, vals in series.items():
+            w = base_w * SMOOTH_FACTORS.get(k, 0.3)
+            out = [v.copy() for v in vals]
+            for i in range(1, n - 1):
+                out[i] = (1 - 2 * w) * vals[i] + w * (vals[i - 1] + vals[i + 1])
+            out[0] = (1 - w) * vals[0] + w * vals[1]
+            out[-1] = (1 - w) * vals[-1] + w * vals[-2]
+            series[k] = out
+
+    out_frames, shifts = [], []
+    for i, f in enumerate(frames):
+        J = {k: [float(c) for c in series[k][i]] for k in series}
+        J = enforce_bone_lengths(J)
+        meta = dict(f.get("pose3d") or {})
+        kp = project_3d_to_2d(J, meta) if meta else dict(f["keypoints"])
+        shift = max((float(np.linalg.norm(np.asarray(J[k]) - np.asarray(f["keypoints3d"][k])))
+                     for k in J if k in f["keypoints3d"]), default=0.0)
+        shifts.append(round(shift, 5))
+        out_frames.append({"keypoints": kp, "keypoints3d": J,
+                           "pose3d": meta, "facing": f.get("facing", "right")})
+
+    bends_after = [neck_bend(f["keypoints3d"]) for f in out_frames]
+    err_after = max((max_bone_error(f["keypoints3d"]) for f in out_frames), default=0.0)
+    span = lambda xs: round(max(xs) - min(xs), 2)
+    report = {
+        "mode": "smooth", "strength": strength, "frames": n,
+        "neck_bend_span_before": span(bends_before),
+        "neck_bend_span_after": span(bends_after),
+        "neck_bend_range_before": [round(min(bends_before), 1), round(max(bends_before), 1)],
+        "neck_bend_range_after": [round(min(bends_after), 1), round(max(bends_after), 1)],
+        "bone_error_before": round(err_before, 6),
+        "bone_error_after": round(err_after, 6),
+        "max_shift_3d": max(shifts, default=0.0),
+        "changed_frames": [i for i, s in enumerate(shifts) if s > 1e-4],
+    }
+    return out_frames, report
 
 
 def polish_sequence(frames: list[dict[str, Any]],
@@ -1085,7 +1196,8 @@ def anatomy_polish_sequence(
         feet = [_JIDX[k] for k in ("ankle_l", "ankle_r", "toe_base_l", "toe_end_l",
                                    "toe_base_r", "toe_end_r")]
         clearances.append(float(P[_JIDX["pelvis"], 2] - min(P[i, 2] for i in feet)))
-    clearance_ref = float(np.clip(np.median(clearances), 0.42, 0.50)) if clearances else 0.45
+    clearance_ref = (float(np.clip(np.median(clearances), CLEARANCE_RANGE[0],
+                                   CLEARANCE_RANGE[1])) if clearances else CLEARANCE_FALLBACK)
 
     # First pass: build soft anatomical targets for each frame.
     tgts: list[np.ndarray] = [P.copy() for P in P0]

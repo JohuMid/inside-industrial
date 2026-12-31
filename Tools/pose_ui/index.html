@@ -10,13 +10,13 @@
 <style>
   :root { --bg:#15171c; --panel:#1e2128; --line:#30343e; --text:#e6e8ee; --muted:#969da9; --accent:#4da3ff; --ok:#4cd08a; --warn:#f0b23c; }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:13px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; }
-  header { padding:12px 18px; border-bottom:1px solid var(--line); display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+  body { margin:0; height:100vh; display:flex; flex-direction:column; background:var(--bg); color:var(--text); font:13px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; }
+  header { flex:0 0 auto; padding:12px 18px; border-bottom:1px solid var(--line); display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
   header h1 { font-size:16px; margin:0; font-weight:600; }
   .badge { padding:2px 8px; border-radius:10px; background:#2a2f3a; color:var(--muted); font-size:11px; }
   .badge.ok { color:var(--ok); } .badge.warn { color:var(--warn); }
-  main { display:grid; grid-template-columns:300px 1fr; min-height:calc(100vh - 50px); }
-  aside { border-right:1px solid var(--line); padding:12px; overflow:auto; }
+  main { flex:1; min-height:0; display:grid; grid-template-columns:300px 1fr; }
+  aside { height:100%; border-right:1px solid var(--line); padding:12px; overflow-y:auto; }
   .group { background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:11px 12px; margin-bottom:10px; }
   .group-title { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; margin:0 0 9px; }
   .group-title .num { color:var(--accent); font:11px monospace; }
@@ -51,7 +51,7 @@
   .hint { color:var(--muted); font-size:11px; margin-top:4px; }
   details summary { cursor:pointer; color:var(--muted); font-size:11px; margin-bottom:4px; }
   .actions { position:sticky; bottom:0; z-index:2; display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:10px; background:#222630; }
-  .content { padding:14px 18px; overflow:auto; }
+  .content { height:100%; padding:14px 18px; overflow:auto; }
   .toolbar { display:flex; gap:8px 10px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
   .toolbar button, .subbar button { height:30px; padding:0 12px; display:inline-flex; align-items:center; justify-content:center; white-space:nowrap; }
   .toolbar .check, .toolbar > label { margin:0; height:30px; display:inline-flex; align-items:center; white-space:nowrap; }
@@ -107,17 +107,372 @@
   .param-caption { color:var(--muted); font-size:10px; line-height:1.5; margin-top:6px; }
   #btnMirrorHalf, #btnPolishUndo { width:100%; }
   #btnPolishUndo { border-color:#556074; }
+  .actions button.wide { grid-column:1 / -1; }
+  #glbWrap { display:none; }
+  #glbHost { width:100%; height:min(62vh, 540px); border:1px solid var(--line); border-radius:6px; overflow:hidden; background:#0c0f14; }
+  .glbbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;
+    padding:8px 10px; background:var(--panel); border:1px solid var(--line); border-radius:6px; }
+  .glbbar input[type=range] { flex:1; min-width:100px; accent-color:var(--accent); }
+  .glbbar button { white-space:nowrap; }
+  #glbEmpty { padding:30px 16px; text-align:center; color:var(--muted-foreground); font-size:12px; }
+  /* ===================== UI v2 : clean dark workspace ===================== */
+  :root {
+    --bg:#0e1116; --bg-grad-1:rgba(90,169,255,.10); --bg-grad-2:rgba(82,211,154,.05);
+    --panel:#171c25; --panel-2:#1b212c; --panel-3:#12161e;
+    --line:#2a3242; --line-soft:#212836;
+    --text:#e9edf5; --text-2:#c8d1df; --muted:#8b96a8;
+    --accent:#5aa9ff; --accent-2:#7cc0ff; --accent-ink:#07131f;
+    --ok:#52d39a; --warn:#f0b84b; --danger:#ff7b7b;
+    --radius:12px; --radius-sm:8px;
+    --shadow:0 10px 30px rgba(0,0,0,.28);
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Consolas,"Cascadia Mono","Microsoft YaHei",monospace;
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body {
+    margin:0; height:100vh; overflow:hidden; display:flex; flex-direction:column;
+    background:
+      radial-gradient(1100px 500px at 12% -10%, var(--bg-grad-1), transparent 62%),
+      radial-gradient(900px 420px at 100% 0%, var(--bg-grad-2), transparent 55%),
+      var(--bg);
+    color:var(--text); font:13px/1.5 var(--font);
+    -webkit-font-smoothing:antialiased;
+  }
+  img, video, canvas, svg { max-width:100%; }
+  ::selection { background:rgba(90,169,255,.30); }
+  *::-webkit-scrollbar { width:10px; height:10px; }
+  *::-webkit-scrollbar-track { background:transparent; }
+  *::-webkit-scrollbar-thumb { background:#2d3748; border-radius:999px; border:2px solid transparent; background-clip:padding-box; }
+  *::-webkit-scrollbar-thumb:hover { background:#3c4b63; background-clip:padding-box; }
+
+  /* header */
+  header {
+    flex:0 0 auto; min-height:58px; padding:9px 20px; gap:14px; flex-wrap:wrap;
+    align-items:center; display:flex;
+    background:rgba(14,17,23,.86); backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--line-soft);
+  }
+  .brand { display:flex; align-items:center; gap:11px; min-width:0; }
+  .brand-logo {
+    width:34px; height:34px; border-radius:10px; flex:0 0 auto;
+    display:grid; place-items:center; color:#dff0ff;
+    background:linear-gradient(150deg,rgba(90,169,255,.32),rgba(90,169,255,.10));
+    border:1px solid rgba(90,169,255,.42);
+    box-shadow:0 0 0 4px rgba(90,169,255,.06);
+  }
+  .brand-logo svg { width:21px; height:21px; display:block; }
+  .brand-text { min-width:0; }
+  header h1 { margin:0; font-size:15px; line-height:1.25; font-weight:650; letter-spacing:.2px; }
+  .brand-text p { margin:2px 0 0; font-size:11px; line-height:1.3; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .badges { margin-left:auto; display:flex; align-items:center; gap:7px; flex-wrap:wrap; justify-content:flex-end; max-width:100%; }
+  .badge {
+    display:inline-flex; align-items:center; gap:6px; max-width:240px;
+    padding:4px 10px; border-radius:999px; border:1px solid var(--line);
+    background:#151a23; color:var(--muted); font-size:11px; line-height:1.3;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .badge::before { content:""; width:6px; height:6px; border-radius:50%; flex:0 0 auto; background:currentColor; opacity:.9; }
+  .badge.ok { color:var(--ok); border-color:rgba(82,211,154,.28); background:rgba(82,211,154,.08); }
+  .badge.warn { color:var(--warn); border-color:rgba(240,184,75,.28); background:rgba(240,184,75,.08); }
+
+  /* layout */
+  main { flex:1 1 auto; min-height:0; display:grid; grid-template-columns:344px minmax(0,1fr); overflow:hidden; }
+  aside {
+    height:100%; min-height:0; display:flex; flex-direction:column; overflow:hidden;
+    background:linear-gradient(180deg,#11151c,#0e1116);
+    border-right:1px solid var(--line-soft);
+  }
+  .aside-scroll {
+    flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden;
+    padding:14px 14px 10px; display:flex; flex-direction:column; gap:11px;
+  }
+  .group {
+    margin:0; padding:13px 13px 12px; border-radius:var(--radius);
+    background:linear-gradient(180deg,var(--panel-2),var(--panel));
+    border:1px solid var(--line-soft);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.025);
+    min-width:0;
+  }
+  .group-title {
+    display:flex; align-items:center; gap:8px; margin:0 0 10px;
+    font-size:12.5px; line-height:1.35; font-weight:650; color:#e4eaf4;
+  }
+  .group-title .num {
+    display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto;
+    min-width:25px; height:20px; padding:0 5px; border-radius:6px;
+    background:rgba(90,169,255,.14); color:var(--accent);
+    font:650 10px/1 var(--mono); letter-spacing:.03em;
+  }
+  .help {
+    width:16px; height:16px; margin-left:auto; flex:0 0 auto; display:inline-flex;
+    align-items:center; justify-content:center; border-radius:50%;
+    border:1px solid #3f4a5d; color:#8b99b0; font:600 10px/1 var(--mono);
+    cursor:help; user-select:none; transition:color .15s,border-color .15s,background .15s;
+  }
+  .help:hover { color:var(--accent); border-color:rgba(90,169,255,.6); background:rgba(90,169,255,.10); }
+  #helpTip {
+    position:fixed; display:none; z-index:9999; pointer-events:none;
+    max-width:min(340px, calc(100vw - 28px)); padding:10px 12px;
+    background:#1c2330; color:#e4ebf5; border:1px solid #3b4a61; border-radius:10px;
+    box-shadow:0 14px 36px rgba(0,0,0,.5);
+    font-size:12px; line-height:1.6; white-space:pre-line; overflow-wrap:anywhere;
+  }
+  .subtle { margin-top:6px; color:var(--muted); font-size:11px; line-height:1.4;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #video { width:100%; max-height:160px; object-fit:contain; display:block; margin-top:8px;
+    border-radius:9px; background:#05070a; border:1px solid var(--line-soft); }
+  label { display:block; margin:8px 0 4px; color:var(--muted); font-size:11px; line-height:1.35; }
+  input[type=text], input[type=number], input[type=file], select {
+    width:100%; min-width:0; height:34px; padding:7px 10px;
+    background:#0e1218; color:var(--text); border:1px solid var(--line);
+    border-radius:var(--radius-sm); font:12px/1.35 var(--mono);
+    outline:none; transition:border-color .15s,box-shadow .15s,background .15s;
+  }
+  input[type=text]:focus, input[type=number]:focus, input[type=file]:focus, select:focus {
+    border-color:var(--accent); box-shadow:0 0 0 3px rgba(90,169,255,.14); background:#10151d;
+  }
+  input::placeholder { color:#5c6678; }
+  input[type=file] { height:auto; padding:7px 9px; font-family:var(--font); color:var(--muted); cursor:pointer; }
+  input[type=file]::file-selector-button {
+    margin-right:10px; padding:5px 10px; border-radius:6px; border:1px solid #3a465b;
+    background:#222b3a; color:var(--text-2); font:500 11.5px/1.2 var(--font); cursor:pointer;
+  }
+  input[type=file]::file-selector-button:hover { background:#2b3649; }
+  aside select { width:100%; }
+  .fields { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:9px; }
+  .fields > div { min-width:0; }
+  .fields label { margin-top:0; }
+  .row { display:flex; gap:9px; min-width:0; }
+  .row > * { flex:1 1 0; min-width:0; }
+  .check {
+    display:flex; align-items:flex-start; gap:8px; margin:8px 0;
+    color:var(--text-2); font-size:12px; line-height:1.45; cursor:pointer;
+  }
+  .check input[type=checkbox] { width:15px; height:15px; margin:1px 0 0; flex:0 0 auto; accent-color:var(--accent); cursor:pointer; }
+  .check .help { margin-left:2px; }
+  .chips { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:9px; }
+  .chip {
+    display:inline-flex; align-items:center; gap:5px; margin:0; padding:5px 9px;
+    border:1px solid var(--line); border-radius:999px; background:#111620;
+    color:var(--text-2); font-size:11px; line-height:1.25; cursor:pointer; white-space:nowrap;
+  }
+  .chip:hover { border-color:#3b4a61; }
+  .chip input { width:13px; height:13px; margin:0; accent-color:var(--accent); }
+
+  /* buttons */
+  button {
+    display:inline-flex; align-items:center; justify-content:center; gap:6px;
+    min-height:34px; min-width:0; max-width:100%; padding:8px 12px;
+    border:1px solid #323d51; border-radius:var(--radius-sm);
+    background:#202836; color:#e6ecf5; font:500 12px/1.25 var(--font);
+    cursor:pointer; text-align:center; white-space:normal; overflow-wrap:anywhere;
+    transition:background .15s,border-color .15s,color .15s;
+  }
+  button:hover:not(:disabled) { background:#293447; border-color:#42506a; }
+  button:active:not(:disabled) { background:#1c2431; }
+  button:focus-visible { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px rgba(90,169,255,.20); }
+  button:disabled { opacity:.42; cursor:not-allowed; }
+  button.primary {
+    background:#2f7ee6; border-color:#4894f5; color:#f5fbff; font-weight:650;
+  }
+  button.primary:hover:not(:disabled) { background:#3b8bf2; border-color:#63a8ff; }
+  button.primary:active:not(:disabled) { background:#2a71cf; }
+  button.success {
+    background:#1f8f68; border-color:#2da57a; color:#f2fff9; font-weight:650;
+  }
+  button.success:hover:not(:disabled) { background:#26a079; border-color:#3bb98c; }
+  button.success:active:not(:disabled) { background:#1a7c5a; }
+  .btn-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:7px; }
+  .btn-grid button { padding:8px 7px; min-height:36px; }
+  .btn-grid button.wide { grid-column:1 / -1; }
+  .subgroup + .subgroup { border-top:1px solid var(--line-soft); margin-top:12px; padding-top:12px; }
+  .subgroup-title { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px; color:#dde5f1; font-size:11.5px; font-weight:650; }
+  .subgroup-title .sub { color:var(--muted); font-size:10px; font-weight:400; }
+  .param-box { margin-top:10px; padding:10px 10px 7px; background:#111620; border:1px solid var(--line-soft); border-radius:10px; }
+  .param-box .subgroup-title { margin-bottom:6px; }
+  .param-caption { margin-top:7px; color:var(--muted); font-size:10.5px; line-height:1.55; }
+  #btnMirrorHalf, #btnPolishUndo { width:100%; }
+  #btnPolishUndo { border-color:#3d4a60; color:var(--text-2); }
+  aside .group > label:has(+ input#mirrorStart) { margin-bottom:5px; }
+
+  /* sticky action footer in sidebar */
+  .aside-footer {
+    flex:0 0 auto; display:flex; flex-direction:column; gap:8px;
+    padding:11px 14px 13px; border-top:1px solid var(--line);
+    background:linear-gradient(180deg,rgba(17,21,28,.97),#0b0e13);
+    box-shadow:0 -10px 24px rgba(0,0,0,.28);
+  }
+  .aside-footer .status {
+    margin:0; min-height:17px; max-height:52px; overflow:auto; padding:0 2px;
+    font-size:11.5px; line-height:1.45; color:var(--muted);
+    white-space:normal; overflow-wrap:anywhere;
+  }
+  .aside-footer #btnExtract { width:100%; min-height:40px; font-size:13px; }
+  .footer-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; }
+  .footer-row button { min-height:38px; padding:7px 8px; font-size:11.5px; }
+  .status { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
+  .status.err { color:var(--danger); }
+  .status.ok { color:var(--ok); }
+  .status.warn { color:var(--warn); }
+
+  /* log */
+  details { min-width:0; }
+  details summary {
+    list-style:none; display:flex; align-items:center; gap:7px; cursor:pointer;
+    color:var(--muted); font-size:11.5px; line-height:1.4; user-select:none;
+    padding:2px 0; margin:0;
+  }
+  details summary::-webkit-details-marker { display:none; }
+  details summary::before { content:"▸"; color:#6e7b91; font-size:11px; transition:transform .15s; }
+  details[open] summary::before { content:"▾"; }
+  details summary:hover { color:var(--text-2); }
+  pre {
+    margin:8px 0 0; padding:10px 11px; max-height:200px; overflow:auto;
+    background:#0b0e13; border:1px solid var(--line-soft); border-radius:9px;
+    color:#aeb8ca; font:11px/1.55 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere;
+  }
+
+  /* main content */
+  .content {
+    height:100%; min-width:0; overflow-y:auto; overflow-x:hidden;
+    padding:16px 20px 30px; display:flex; flex-direction:column; gap:12px;
+  }
+  .content > * { flex:0 0 auto; min-width:0; }
+  .toolbar, .playbar, .subbar, .coord {
+    margin:0; padding:10px 12px; border-radius:var(--radius);
+    background:linear-gradient(180deg,#181d27,#151a23);
+    border:1px solid var(--line-soft); min-width:0;
+  }
+  .toolbar { display:flex; align-items:center; gap:8px 10px; flex-wrap:wrap; }
+  .toolbar strong { margin-right:2px; font-size:13px; font-weight:650; color:#e9eef7; white-space:nowrap; }
+  .toolbar button, .subbar button { height:32px; min-height:32px; padding:0 12px; white-space:nowrap; }
+  .toolbar .check, .toolbar > label { margin:0; height:32px; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; color:var(--text-2); font-size:12px; }
+  .toolbar .check input { margin:0; }
+  #frameInfo { margin-left:auto; max-width:100%; color:var(--muted); font-size:11px; line-height:1.4; text-align:right; overflow-wrap:anywhere; }
+  .seg { display:inline-flex; height:32px; border:1px solid var(--line); border-radius:9px; overflow:hidden; background:#0f131a; flex:0 0 auto; }
+  .toolbar .seg, .subbar .seg { height:32px; }
+  /* legacy rule targeted #view3d thinking it was the 3D container; it is the tab button */
+  #view3d { position:static; width:auto; max-width:none; }
+  .toolbar .seg button, .subbar .seg button, .seg button { height:30px; min-height:30px; padding:0 14px; border:0; border-radius:0; background:transparent; color:#b7c2d4; font-weight:500; white-space:nowrap; }
+  .seg button:hover:not(:disabled) { background:#1d2533; }
+  .seg button.active { background:var(--accent); color:var(--accent-ink); font-weight:650; }
+
+  .playbar { display:flex; align-items:center; gap:8px 10px; flex-wrap:wrap; }
+  .playbar button { min-height:32px; padding:0 12px; white-space:nowrap; }
+  .playbar .check { margin:0; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; color:var(--text-2); font-size:12px; }
+  .playbar .check input { margin:0; }
+  .playbar select { width:auto; min-width:76px; height:32px; padding:5px 8px; }
+  .playbar input[type=range], .glbbar input[type=range], #refOpacity { flex:1 1 120px; min-width:80px; accent-color:var(--accent); }
+  .playbar .hint { white-space:nowrap; }
+
+  .subbar { display:flex; align-items:center; gap:8px 10px; flex-wrap:wrap; }
+  .subbar select, .subbar input[type=number] { width:auto; height:32px; padding:5px 8px; }
+  .subbar input[type=number] { width:78px; }
+  .subbar .check { margin:0; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; color:var(--text-2); font-size:12px; }
+  .subbar .check input { margin:0; }
+  .subbar .hint { color:var(--muted); font-size:11px; line-height:1.55; }
+  #view3dBar .hint { flex:1 1 100%; white-space:normal; overflow-wrap:anywhere; }
+  .badge3d { padding:3px 9px; border-radius:999px; background:#151d29; border:1px solid rgba(82,211,154,.22); color:var(--ok); font:11px/1.4 var(--mono); white-space:nowrap; }
+  .badge3d.warn { color:var(--warn); border-color:rgba(240,184,75,.24); }
+
+  .coord { display:flex; align-items:center; gap:8px 10px; flex-wrap:wrap; }
+  .coord .tag { color:var(--muted); font-size:11px; white-space:nowrap; }
+  .coord input[type=number] { width:84px; flex:0 0 84px; height:32px; padding:6px 8px; }
+  .coord button { min-height:32px; padding:0 12px; white-space:nowrap; }
+  .coord .hint { flex:1 1 100%; min-width:0; color:var(--muted); font-size:11px; line-height:1.55; white-space:normal; overflow-wrap:anywhere; }
+  #btnCompare { border-color:#4a5a73; }
+  #btnCompare.active { background:var(--warn); border-color:var(--warn); color:#151409; font-weight:650; }
+  .content > .hint { color:var(--muted); font-size:11px; line-height:1.65; white-space:normal; overflow-wrap:anywhere; padding:0 2px; }
+
+  .frames { display:flex; gap:9px; overflow-x:auto; overflow-y:hidden; padding:2px 1px 8px; margin:0; }
+  .frame-card {
+    flex:0 0 108px; padding:5px; border-radius:10px; cursor:pointer;
+    background:#171c25; border:1px solid var(--line-soft);
+    transition:border-color .15s,transform .12s,box-shadow .15s;
+  }
+  .frame-card:hover { border-color:#3a465c; transform:translateY(-1px); }
+  .frame-card.active { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent),0 0 0 4px rgba(90,169,255,.11); }
+  .frame-card img { width:100%; height:72px; object-fit:contain; background:#07090d; border-radius:6px; display:block; }
+  .frame-card .meta { margin-top:5px; padding:0 2px; display:flex; align-items:center; justify-content:space-between; gap:4px; font-size:10px; color:var(--muted); }
+  .frame-card .dot { width:7px; height:7px; border-radius:50%; display:inline-block; flex:0 0 auto; }
+  .dot.g { background:var(--ok); box-shadow:0 0 0 3px rgba(82,211,154,.12); }
+  .dot.y { background:var(--warn); box-shadow:0 0 0 3px rgba(240,184,75,.12); }
+
+  canvas {
+    display:block; margin:0 auto; background:#07090d;
+    max-width:100%; max-height:clamp(280px, calc(100vh - 390px), 76vh); width:auto; height:auto;
+    border:1px solid var(--line-soft); border-radius:12px;
+    box-shadow:0 10px 28px rgba(0,0,0,.30); cursor:grab;
+  }
+  canvas.dragging { cursor:grabbing; }
+  #view3d { position:relative; width:100%; max-width:100%; }
+  #threeHost { width:100%; min-height:120px; border:1px solid var(--line-soft); border-radius:12px; overflow:hidden; background:#0a0d12; box-shadow:0 10px 28px rgba(0,0,0,.25); }
+  #threeHost canvas { display:block; width:100% !important; height:100% !important; border:0; border-radius:0; box-shadow:none; max-height:none; cursor:grab; }
+  #threeHost canvas.dragging { cursor:grabbing; }
+  #labelLayer { position:absolute; inset:0; pointer-events:none; overflow:hidden; }
+  #labelLayer span { position:absolute; color:#dce6f4; font:10px var(--mono); background:rgba(9,13,19,.72); border:1px solid rgba(255,255,255,.08); padding:1px 4px; border-radius:4px; white-space:nowrap; transform:translate(0,-100%); }
+  #view3dWrap { margin:0 auto; max-width:100%; }
+
+  #glbWrap {
+    display:none; padding:10px; border-radius:var(--radius);
+    background:linear-gradient(180deg,#181d27,#151a23); border:1px solid var(--line-soft); min-width:0;
+  }
+  #glbHost { width:100%; height:min(62vh,560px); border:1px solid var(--line-soft); border-radius:10px; overflow:hidden; background:#0a0d12; }
+  #glbWrap .hint { margin-top:8px; color:var(--muted); font-size:11px; line-height:1.6; white-space:normal; overflow-wrap:anywhere; }
+  .glbbar { display:flex; align-items:center; gap:8px 10px; flex-wrap:wrap; margin-bottom:9px; padding:9px 10px; background:#141922; border:1px solid var(--line-soft); border-radius:10px; }
+  .glbbar button { white-space:nowrap; min-height:32px; padding:0 12px; }
+  .glbbar input[type=range] { flex:1 1 140px; min-width:100px; }
+  #glbEmpty { height:100%; display:flex; align-items:center; justify-content:center; padding:28px 18px; text-align:center; color:var(--muted); font-size:12px; line-height:1.65; }
+  .hint { color:var(--muted); font-size:11px; line-height:1.55; overflow-wrap:anywhere; }
+  aside .hint, .group .hint { white-space:normal; }
+
+  /* responsive */
+  @media (max-width: 1180px) {
+    main { grid-template-columns:312px minmax(0,1fr); }
+    .content { padding:13px 14px 24px; }
+    header { padding:8px 14px; }
+  }
+  @media (max-width: 920px) {
+    body { height:auto; min-height:100vh; overflow:auto; }
+    main { display:flex; flex-direction:column; overflow:visible; }
+    aside { height:auto; max-height:none; border-right:0; border-bottom:1px solid var(--line-soft); }
+    .aside-scroll { max-height:58vh; }
+    .content { height:auto; overflow:visible; padding:12px 12px 24px; }
+    canvas { max-height:none; }
+    .badges { margin-left:0; justify-content:flex-start; }
+  }
+  @media (max-width: 560px) {
+    .toolbar strong { width:100%; }
+    #frameInfo { margin-left:0; text-align:left; width:100%; }
+    .fields { grid-template-columns:1fr; }
+    .coord input[type=number] { flex:1 1 84px; }
+  }
 </style>
 </head>
 <body>
 <header>
-  <h1>InsideBoy 视频动作重建</h1>
-  <span id="st-blend" class="badge">blend: 检查中</span>
-  <span id="st-pose" class="badge">pose模型: 检查中</span>
-  <span id="st-blender" class="badge">Blender: 检查中</span>
+  <div class="brand">
+    <div class="brand-logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="4.6" r="2.1"/>
+        <path d="M12 7.2v6.1M12 13.3l-3.4 6.2M12 13.3l3.4 6.2M7.2 9.4h9.6"/>
+      </svg>
+    </div>
+    <div class="brand-text">
+      <h1>InsideBoy 动作重建</h1>
+      <p>抽帧 · 姿态识别 · 3D 校验 · Blender 烘焙</p>
+    </div>
+  </div>
+  <div class="badges">
+    <span id="st-blend" class="badge">blend: 检查中</span>
+    <span id="st-pose" class="badge">姿态模型: 检查中</span>
+    <span id="st-blender" class="badge">Blender: 检查中</span>
+  </div>
 </header>
 <main>
 <aside>
+<div class="aside-scroll">
   <div class="group">
     <div class="group-title"><span class="num">01</span> 视频与时段 <span class="help" data-tip="支持 mp4 / mov / webm。时间格式：00:00:03.623、03.147 或 3623ms；点击帧缩略图会同步视频时刻。">?</span></div>
     <input id="videoFile" type="file" accept="video/*">
@@ -132,27 +487,27 @@
       <button id="btnToCur" type="button">当前→结束</button>
     </div>
     <div class="fields" style="margin-top:8px">
-      <div><label>抽帧数</label><input id="count" type="number" min="1" max="100" value="8"></div>
-      <div><label>FPS</label><input id="fps" type="number" min="1" max="120" value="24"></div>
+      <div><label>抽帧数 <span class="help" data-tip="建议按原视频帧率抽满（区间时长 × 原帧率），关键帧越多烘焙后的动作越顺滑；当抽帧数 ≥ 区间内源视频帧数时会自动取满全部源帧。">?</span></label><input id="count" type="number" min="1" max="100" value="24"></div>
+      <div><label>FPS <span class="help" data-tip="写入 Blender / 预览动画的输出帧率，默认跟随源视频帧率。">?</span></label><input id="fps" type="number" min="1" max="120" value="30"></div>
     </div>
   </div>
 
   <div class="group">
     <div class="group-title"><span class="num">02</span> 识别与写入 <span class="help" data-tip="自动识别后可继续手动拖拽修正；清晰化与剪影拟合专为灰雾低清 Inside 画面设计，不改变人物特征。写入 Action 到指定 .blend；若 Blend 路径填文件夹，则沿用 inside_boy.blend 原精细模型（头发/衣服/身体/裤子/鞋子分开蒙皮），按当前 19 骨骨架和输入身高调整后写入当前动画。Blender 中需 File → Revert 刷新。">?</span></div>
-    <label class="check"><input id="autoPose" type="checkbox" checked> 自动识别 Pose <span class="help" data-tip="用 MediaPipe 预测 18 个关键点，可再手动拖拽修正。">?</span></label>
+    <label class="check"><input id="autoPose" type="checkbox" checked> 自动识别 Pose <span class="help" data-tip="使用 RTMPose 预测 18 个关键点（MediaPipe 负责人体定位/分割与回退），可再手动拖拽修正。">?</span></label>
     <label class="check"><input id="enhancePose" type="checkbox" checked> 保特征清晰化 <span class="help" data-tip="去压缩噪 + 局部对比度 + 剪影增强，保留人物轮廓特征。">?</span></label>
     <label class="check"><input id="silhouetteFit" type="checkbox" checked> 剪影骨架拟合 <span class="help" data-tip="针对 Inside 灰雾低清画面修正四肢位置，推荐开启。">?</span></label>
     <label class="check"><input id="inPlace" type="checkbox" checked> 原地动画 in-place <span class="help" data-tip="勾选时根骨固定在原地；取消则跟随画面水平位移。">?</span></label>
     <div class="fields" style="margin-top:8px">
       <div><label>Action 名称</label><input id="actionName" type="text" value="InsideBoy_VideoMotion"></div>
-      <div><label>手型</label><select id="handPose">
-        <option value="none" selected>不写手指曲线（默认）</option>
-        <option value="fist">握拳跑（仅旧骨架）</option>
-        <option value="grip">抓握/爬绳（仅旧骨架）</option>
+      <div><label>手型</label><select id="handPose" title="不写手指曲线（默认） / 握拳跑（仅旧骨架） / 抓握（仅旧骨架）">
+        <option value="none" selected>不写手指</option>
+        <option value="fist">握拳跑</option>
+        <option value="grip">抓握</option>
       </select></div>
     </div>
-    <label>Blend 路径 / 文件夹 <span class="help" data-tip="留空使用默认 Assets/Characters/InsideBoy/inside_boy.blend；填写已存在的 .blend 则直接写入 Action；填写文件夹路径（或以 /、\ 结尾）则基于 inside_boy.blend 原模型按身高调整后再写入 Action。骨架只保留与可调整骨架一致的 19 根骨骼：脚部仅 Toe（ankle→toe），无 Foot、无手指骨与手指曲线；原有 5 件精细网格与材质保持不变，手指权重并入 Hand、Foot 权重并入 Toe。">?</span></label>
-    <input id="blendPath" type="text" placeholder="默认 inside_boy.blend；也可填文件夹">
+    <label>Blend 路径 / 文件夹 <span class="help" data-tip="留空使用默认 Assets/Characters/InsideBoy/inside_boy_v2.blend；填写已存在的 .blend 则直接写入 Action；填写文件夹路径（或以 /、\ 结尾）则基于旧 inside_boy.blend 原模型按身高调整后再写入 Action（该流程仍用 19 骨骨架：脚部仅 Toe，无 Foot、无手指骨；原有 5 件精细网格与材质保持不变）。默认 v2 为 27 骨模型，烘焙仅写骨骼旋转、不修改任何骨骼位移。">?</span></label>
+    <input id="blendPath" type="text" placeholder="默认 inside_boy_v2.blend，或填文件夹">
     <div class="fields" style="margin-top:8px">
       <div><label>人物身高 (m) <span class="help" data-tip="仅当 Blend 路径为文件夹时生效：按原模型鞋底到发顶的实际高度等比缩放（骨架与 5 件精细网格同步），脚底落在 Z=0，再写入当前动画。默认 1.6m。">?</span></label>
         <input id="characterHeight" type="number" min="0.6" max="2.5" step="0.05" value="1.6"></div>
@@ -165,12 +520,13 @@
     <div class="group-title"><span class="num">03</span> 微调 <span class="help" data-tip="程序修正：骨长修正 / 人体归正 / 体态体检 / 胯宽归正，共用下方参数；半周期对称：由前半段镜像生成后半段，适用于跑步、行走等左右交替动作。手工拖过的点默认冻结，所有操作自动备份并共用「回退微调」。">?</span></div>
 
     <div class="subgroup">
-      <div class="subgroup-title">程序修正 <span class="help" data-tip="骨长修正：抵消手动拖动的骨长/手掌脚尖/刚性髋/孤立跳变副作用；人体归正：跨帧统一肩宽/腿长/头长，修正 X/O 腿与甩臂；体态体检：只报告不改动；胯宽归正：仅扩胯并让膝踝跟随。">?</span></div>
+      <div class="subgroup-title">程序修正 <span class="help" data-tip="骨长修正：抵消手动拖动的骨长/手掌脚尖/刚性髋/孤立跳变副作用；人体归正：跨帧统一肩宽/腿长/头长，修正 X/O 腿与甩臂；体态体检：只报告不改动；胯宽归正：仅扩胯并让膝踝跟随；时序平滑：压住低清识别带来的头颈帧间抖动，保留四肢摆幅并重建固定骨长。">?</span></div>
       <div class="btn-grid">
         <button id="btnPolish" type="button" disabled>骨长修正</button>
         <button id="btnAnatomyPolish" type="button" disabled>人体归正</button>
         <button id="btnAnatomyAudit" type="button" disabled>体态体检</button>
         <button id="btnHipWidth" type="button" disabled title="只把胯宽从骨架默认的 0.106m 扩到约肩宽的 83%（≈0.148m），并让膝/踝/脚掌横向自然跟随；肩膀、手臂、膝角完全不动。可一键回退。">胯宽归正</button>
+        <button id="btnSmooth" class="wide" type="button" disabled title="对 3D 关节轨迹做按时序加权的平滑：头/颈/胸强、四肢轻，保留跑步摆臂摆腿幅度；随后把每帧投影回固定骨长并同步回 2D。使用上方「强度」参数，自动备份，可一键「回退微调」。">时序平滑（压住头颈抖动）</button>
       </div>
       <div class="param-box">
         <div class="subgroup-title">修正参数 <span class="sub">骨长修正 / 人体归正共用</span></div>
@@ -206,23 +562,28 @@
     </div>
   </div>
 
-  <div class="group actions">
-    <button id="btnExtract" class="primary" type="button">抽帧并识别</button>
-    <button id="btnBake" type="button" disabled>写入 Blender 动画</button>
-  </div>
-
   <div class="group">
-    <div id="status" class="status">就绪</div>
-    <details id="logDetails" style="margin-top:6px"><summary>运行日志 / 微调报告</summary><pre id="log">等待操作…</pre></details>
+    <details id="logDetails"><summary>运行日志 / 微调报告</summary><pre id="log">等待操作…</pre></details>
   </div>
+</div>
+
+<div class="aside-footer">
+  <div id="status" class="status">就绪</div>
+  <button id="btnExtract" class="primary" type="button">抽帧并识别</button>
+  <div class="footer-row">
+    <button id="btnPreviewGlb" type="button" disabled title="用与写入 Blender 完全相同的参数在临时目录生成带动画的 GLB，在网页里直接预览真实角色动画；不会修改目标 .blend">输出预览</button>
+    <button id="btnBake" class="success" type="button" disabled title="把当前动作写入目标 .blend 的 Action">写入 Blender 动画</button>
+  </div>
+</div>
 </aside>
 <div id="helpTip" role="tooltip"></div>
 <div class="content">
   <div class="toolbar">
     <strong>关键帧预览 / 编辑</strong>
-    <div class="seg" title="切换 2D 视频坐标与 3D 骨架坐标">
+    <div class="seg" title="切换 2D 图像、3D 骨架与 Blender 输出预览">
       <button id="view2d" class="active" type="button">2D 图像</button>
       <button id="view3d" type="button">3D 骨架</button>
+      <button id="viewGlb" type="button">输出预览</button>
     </div>
     <label class="check" style="margin:0"><input id="showGrid" type="checkbox" checked> 网格</label>
     <label class="check" style="margin:0"><input id="showSkeleton" type="checkbox" checked> 骨架</label>
@@ -274,6 +635,19 @@
       <div id="labelLayer"></div>
     </div>
   </div>
+  <div id="glbWrap">
+    <div class="glbbar">
+      <button id="glbPlay" class="primary" type="button">⏸ 暂停</button>
+      <button id="glbRestart" type="button">↺ 重播</button>
+      <input id="glbSeek" type="range" min="0" max="1000" value="0">
+      <span id="glbTime" class="hint" style="min-width:70px;text-align:right">0.00s</span>
+      <button id="glbFront" type="button">正视</button>
+      <button id="glbSide" type="button">侧视</button>
+      <button id="glbWire" type="button">线框</button>
+    </div>
+    <div id="glbHost"><div id="glbEmpty">点击左侧「生成输出预览（Blender 效果）」，在此查看实际写入 Blender 的真实角色与动画</div></div>
+    <div class="hint">这里是与「写入 Blender 动画」完全相同的烘焙结果（真实模型 + 蒙皮动画），导出到临时 GLB 播放，不会修改你的 .blend。鼠标左键旋转视角、滚轮缩放；确认满意后再点「写入 Blender 动画」。</div>
+  </div>
   <div class="coord">
     <span class="tag">选中关节</span>
     <select id="selJoint"></select>
@@ -291,12 +665,13 @@
     <button id="btnSwapAll" type="button" title="把全部帧的左右肢体整体互换">交换左右（全段）</button>
     <span id="coordHint" class="hint"></span>
   </div>
-  <div class="hint">画布上拖动关节松手后<b>自动保存</b>，不必点「写入」按钮；「写入 2D / 写入 3D」只用于把上方输入框里手动填的数值应用到当前帧。2D 与 3D 双向同步，3D 始终满足 InsideBoy 骨架的真实固定骨长。蓝色=左侧肢体（正视 YZ 时位于画面右侧），橙色=右侧肢体，黄色=中轴。侧视下左右会随步态交替（由 MediaPipe 深度/可见度与对侧摆动先验判定）；若整段左右判断反了，用「交换左右（全段）」，单帧出错用「交换左右（本帧）」。</div>
+  <div class="hint">画布上拖动关节松手后<b>自动保存</b>，不必点「写入」按钮；「写入 2D / 写入 3D」只用于把上方输入框里手动填的数值应用到当前帧。2D 与 3D 双向同步，3D 始终满足 InsideBoy 骨架的真实固定骨长。蓝色=左侧肢体（正视 YZ 时位于画面右侧），橙色=右侧肢体，黄色=中轴。侧视下左右会随步态交替（由姿态模型的左右标注与对侧摆动先验判定）；若整段左右判断反了，用「交换左右（全段）」，单帧出错用「交换左右（本帧）」。</div>
 </div>
 </main>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const $ = id => document.getElementById(id);
 const KP = ["head_top","head","neck","shoulder_l","shoulder_r","elbow_l","elbow_r",
@@ -307,7 +682,7 @@ const EDGES = [["head_top","head"],["head","neck"],["neck","pelvis"],["neck","sh
   ["hip_r","knee_r"],["knee_r","ankle_r"],["ankle_r","toe_r"]];
 let state = { workDir:null, frames:[], index:0, videoUrl:null, startMs:0, endMs:0,
   dragKey:null, hoverKey:null, view:"2d", selJoint:"wrist_l", rig:null, lockBones:true, manualEdits:{},
-  compare:false, lastPolish:null };
+  compare:false, lastPolish:null, videoFps:30 };
 let play = { active:false, raf:0, t_ms:0, wall0:0, base_ms:0, useVideo:false };
 const canvas = $("canvas"), ctx = canvas.getContext("2d");
 let bgImg = null, bgUrl = null;
@@ -457,7 +832,7 @@ function initThree() {
   const dl = new THREE.DirectionalLight(0xffffff, 0.8);
   dl.position.set(1.5, -1.5, 2.0);
   T.scene.add(dl);
-  const gz = state.rig ? state.rig.ground_z : -0.5815;
+  const gz = state.rig ? state.rig.ground_z : -0.58146;
   const grid = new THREE.GridHelper(1.4, 14, 0x50dcff, 0x30445a);
   grid.rotation.x = Math.PI / 2;
   grid.position.set(0.10, 0, gz);
@@ -592,7 +967,7 @@ function frameAlign() {
   const scale = Math.max(0.5, parseFloat(meta && meta.scale) || 3.665);
   const u0 = parseFloat(meta && meta.u0) || 0.5;
   const gv = parseFloat(meta && meta.ground_v) || 0.65;
-  const gz = state.rig ? state.rig.ground_z : -0.5815;
+  const gz = state.rig ? state.rig.ground_z : -0.58146;
   const sign = ((cur && cur.facing) || (meta && meta.facing) || "right") === "right" ? 1 : -1;
   return { scale, u0, gv, gz, sign,
            cx:(0.5 - u0) * scale * sign,
@@ -903,7 +1278,7 @@ function updateRefPlane(cur) {
   if (!T.refPlane || !cur || !cur.pose3d) return;
   const meta = cur.pose3d, scale = Math.max(0.1, parseFloat(meta.scale) || 3.5);
   const u0 = parseFloat(meta.u0) || 0.5, gv = parseFloat(meta.ground_v) || 0.65;
-  const gz = state.rig ? state.rig.ground_z : -0.5815;
+  const gz = state.rig ? state.rig.ground_z : -0.58146;
   const sign = (cur.facing || meta.facing || "right") === "right" ? 1 : -1;
   const asp = imageAspect();
   T.refPlane.scale.set(scale * sign * asp, scale, 1);
@@ -1353,16 +1728,139 @@ function setView(v) {
   state.view = v;
   $("view2d").classList.toggle("active", v === "2d");
   $("view3d").classList.toggle("active", v === "3d");
+  $("viewGlb").classList.toggle("active", v === "glb");
   $("view3dBar").style.display = v === "3d" ? "flex" : "none";
-  $("canvas").style.display = v === "3d" ? "none" : "block";
+  $("canvas").style.display = v === "2d" ? "block" : "none";
   $("view3dWrap").style.display = v === "3d" ? "block" : "none";
+  $("glbWrap").style.display = v === "glb" ? "block" : "none";
+  $("frames").style.display = v === "glb" ? "none" : "flex";
+  document.querySelector(".coord").style.display = v === "glb" ? "none" : "flex";
+  document.querySelector(".playbar").style.display = v === "glb" ? "none" : "flex";
   bgImg = null; bgUrl = null;
   if (play.active) stopPlay();
-  if (v === "3d") { syncThreeHostSize(); alignTo2D("side"); drawCanvas(); }
+  if (v === "glb") { initGlbView(); resizeGlb(); }
+  else if (v === "3d") { syncThreeHostSize(); alignTo2D("side"); drawCanvas(); }
   else drawCanvas();
 }
 $("view2d").onclick = () => setView("2d");
 $("view3d").onclick = () => setView("3d");
+$("viewGlb").onclick = () => setView("glb");
+
+/* ---- Blender output preview (animated GLB produced by the real bake pipeline) ---- */
+const G = { renderer:null, scene:null, camera:null, controls:null, mixer:null,
+  clip:null, action:null, model:null, center:new THREE.Vector3(), size:1.6,
+  playing:true, wire:false, raf:0, last:0 };
+const glbLoader = new GLTFLoader();
+
+function initGlbView() {
+  if (G.renderer) { resizeGlb(); return; }
+  const host = $("glbHost");
+  G.scene = new THREE.Scene();
+  G.camera = new THREE.PerspectiveCamera(35, 16 / 9, 0.01, 100);
+  G.renderer = new THREE.WebGLRenderer({ antialias: true });
+  G.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  G.renderer.outputColorSpace = THREE.SRGBColorSpace;
+  host.appendChild(G.renderer.domElement);
+  G.controls = new OrbitControls(G.camera, G.renderer.domElement);
+  G.controls.enableDamping = true;
+  G.scene.add(new THREE.HemisphereLight(0xffffff, 0x404858, 2.0));
+  const dir = new THREE.DirectionalLight(0xffffff, 2.2);
+  dir.position.set(2.5, 4.0, 2.0);
+  G.scene.add(dir);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.8);
+  fill.position.set(-2.0, 2.0, -2.0);
+  G.scene.add(fill);
+  const grid = new THREE.GridHelper(6, 24, 0x4a5366, 0x2a303c);
+  G.scene.add(grid);
+  new ResizeObserver(() => resizeGlb()).observe(host);
+  glbLoop();
+}
+function resizeGlb() {
+  if (!G.renderer) return;
+  const host = $("glbHost");
+  const w = Math.max(100, host.clientWidth), h = Math.max(100, host.clientHeight);
+  G.renderer.setSize(w, h, false);
+  G.camera.aspect = w / h; G.camera.updateProjectionMatrix();
+}
+function clearGlbModel() {
+  if (G.mixer) { G.mixer.stopAllAction(); G.mixer = null; }
+  if (G.model) { G.scene.remove(G.model); G.model = null; }
+  G.clip = null; G.action = null;
+  $("glbEmpty").style.display = "none";
+}
+function glbCamera(preset) {
+  if (!G.model) return;
+  const d = Math.max(1.6, G.size * 1.9);
+  if (preset === "front") G.camera.position.set(G.center.x + d, G.center.y + 0.15, G.center.z);
+  else G.camera.position.set(G.center.x, G.center.y + 0.15, G.center.z + d);
+  G.controls.target.copy(G.center);
+  G.controls.update();
+}
+function setGlbWire(on) {
+  if (!G.model) return;
+  G.model.traverse(o => { if (o.isMesh && o.material) {
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    mats.forEach(m => { if ("wireframe" in m) m.wireframe = on; });
+  }});
+  $("glbWire").classList.toggle("active", on);
+}
+function setGlbPlaying(on) {
+  G.playing = on;
+  $("glbPlay").textContent = on ? "⏸ 暂停" : "▶ 播放";
+}
+function loadGlbModel(url) {
+  return new Promise((resolve, reject) => {
+    initGlbView();
+    glbLoader.load(url, gltf => {
+      clearGlbModel();
+      G.model = gltf.scene;
+      G.scene.add(G.model);
+      const box = new THREE.Box3().setFromObject(G.model);
+      const center = box.getCenter(new THREE.Vector3());
+      G.size = Math.max(0.5, box.getSize(new THREE.Vector3()).length());
+      G.center.copy(center);
+      const grid = G.scene.children.find(o => o.type === "GridHelper");
+      if (grid) grid.position.y = box.min.y;
+      if (gltf.animations && gltf.animations.length) {
+        G.clip = gltf.animations[0];
+        G.mixer = new THREE.AnimationMixer(G.model);
+        G.action = G.mixer.clipAction(G.clip);
+        G.action.play();
+        setGlbPlaying(true);
+      } else setGlbPlaying(false);
+      setGlbWire(G.wire);
+      glbCamera("side");
+      resolve({ duration: G.clip ? G.clip.duration : 0 });
+    }, undefined, reject);
+  });
+}
+function glbLoop() {
+  G.raf = requestAnimationFrame(glbLoop);
+  if (state.view !== "glb" || !G.renderer) return;
+  const now = performance.now();
+  const dt = Math.min(0.1, (now - (G.last || now)) / 1000);
+  G.last = now;
+  if (G.playing && G.mixer) G.mixer.update(dt);
+  if (G.clip && G.action) {
+    const dur = Math.max(1e-6, G.clip.duration);
+    const t = G.action.time % dur;
+    $("glbSeek").value = Math.round(t / dur * 1000);
+    $("glbTime").textContent = t.toFixed(2) + "s / " + dur.toFixed(2) + "s";
+  }
+  G.controls.update();
+  G.renderer.render(G.scene, G.camera);
+}
+$("glbPlay").onclick = () => { if (!G.mixer) return; setGlbPlaying(!G.playing); };
+$("glbRestart").onclick = () => { if (!G.action) return; G.action.time = 0; G.mixer.update(0); setGlbPlaying(true); };
+$("glbSeek").oninput = () => {
+  if (!G.clip || !G.action) return;
+  G.action.time = ($("glbSeek").value / 1000) * G.clip.duration;
+  G.mixer.update(0);
+};
+$("glbFront").onclick = () => glbCamera("front");
+$("glbSide").onclick = () => glbCamera("side");
+$("glbWire").onclick = () => { G.wire = !G.wire; setGlbWire(G.wire); };
+
 $("camSide").onclick = () => alignTo2D("side");
 $("camFront").onclick = () => alignTo2D("front");
 $("camTop").onclick = () => alignTo2D("top");
@@ -1452,8 +1950,13 @@ $("videoFile").onchange = ev => {
     .then(r => r.json()).then(j => {
       if (j.error) throw new Error(j.error);
       state.videoUrl = j.video_url;
+      if (j.fps && j.fps >= 1 && j.fps <= 120) {
+        state.videoFps = j.fps;
+        $("fps").value = Math.max(1, Math.round(j.fps));
+      }
+      autoFillSampling();
       $("video").src = j.video_url; $("video").style.display = "block";
-      $("videoInfo").textContent = `${j.name} · ${(j.size/1048576).toFixed(1)} MB`;
+      $("videoInfo").textContent = `${j.name} · ${(j.size/1048576).toFixed(1)} MB` + (j.fps ? ` · ${Number(j.fps).toFixed(1)} fps` : "");
       setStatus("视频已上传", "ok");
       setLog(JSON.stringify(j, null, 2));
     }).catch(e => { setStatus("上传失败: " + e.message, "err"); });
@@ -1462,13 +1965,35 @@ function fmtTime(sec) {
   const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s = sec%60;
   return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${s.toFixed(3).padStart(6,"0")}`;
 }
-$("btnFromCur").onclick = () => { $("start").value = fmtTime($("video").currentTime || 0); };
-$("btnToCur").onclick = () => { $("end").value = fmtTime($("video").currentTime || 0); };
+function parseTimeMs(text) {
+  const s = String(text || "").trim();
+  if (!s) return NaN;
+  let m = s.match(/^(\d+(?:\.\d+)?)\s*ms$/i); if (m) return parseFloat(m[1]);
+  m = s.match(/^(\d+(?:\.\d+)?)\s*s$/i); if (m) return parseFloat(m[1]) * 1000;
+  const parts = s.split(":").map(p => p.trim());
+  if (parts.length === 1) return s.includes(".") ? parseFloat(parts[0]) * 1000 : parseFloat(parts[0]);
+  if (parts.length === 2) return (parseInt(parts[0], 10) * 60 + parseFloat(parts[1])) * 1000;
+  if (parts.length === 3) return (parseInt(parts[0], 10) * 3600 + parseInt(parts[1], 10) * 60 + parseFloat(parts[2])) * 1000;
+  return NaN;
+}
+function autoFillSampling() {
+  const a = parseTimeMs($("start").value), b = parseTimeMs($("end").value);
+  const fps = state.videoFps || 30;
+  if (isFinite(a) && isFinite(b) && b > a) {
+    // dense sampling: one key per source frame keeps fast motion like running smooth
+    $("count").value = Math.max(2, Math.min(100, Math.round((b - a) / 1000 * fps) + 1));
+  }
+}
+$("btnFromCur").onclick = () => { $("start").value = fmtTime($("video").currentTime || 0); autoFillSampling(); };
+$("btnToCur").onclick = () => { $("end").value = fmtTime($("video").currentTime || 0); autoFillSampling(); };
+$("start").addEventListener("change", autoFillSampling);
+$("end").addEventListener("change", autoFillSampling);
 
 $("btnExtract").onclick = async () => {
   if (!state.videoUrl) { setStatus("请先上传视频", "err"); return; }
   $("btnExtract").disabled = true;
   $("btnBake").disabled = true;
+  $("btnPreviewGlb").disabled = true;
   setStatus("抽帧与姿态识别中…");
   try {
     const res = await api("/api/extract", {
@@ -1491,10 +2016,13 @@ $("btnExtract").onclick = async () => {
     bgImg = null; bgUrl = null;
     renderFrames(); drawCanvas();
     const nDet = res.frames.filter(f => f.detected).length;
-    setStatus(`已抽取 ${res.frames.length} 帧，自动识别 ${nDet} 帧；可拖拽修正关键点`, "ok");
+    const be = (res.frames.find(f => f.pose_backend) || {}).pose_backend;
+    const beName = be === "rtmpose" ? "RTMPose" : "MediaPipe";
+    setStatus(`已抽取 ${res.frames.length} 帧，识别 ${nDet} 帧 · ${beName}；可拖拽修正关键点`, "ok");
     setLog(`work_dir: ${res.work_dir}\nposes: ${res.poses_path}\n` +
-      res.frames.map(f => `#${f.index} ${(f.timestamp_ms/1000).toFixed(3)}s detected=${f.detected} conf=${f.confidence} ${f.warning||""} ${(f.warnings||[]).join(",")}`).join("\n"));
+      res.frames.map(f => `#${f.index} ${(f.timestamp_ms/1000).toFixed(3)}s detected=${f.detected} conf=${f.confidence} backend=${f.pose_backend||"mediapipe"} ${f.warning||""} ${(f.warnings||[]).join(",")}`).join("\n"));
     $("btnBake").disabled = false;
+    $("btnPreviewGlb").disabled = false;
     clearUndo();
     refreshPolishUi({ last_polish: null });
   } catch (e) { setStatus("抽帧失败: " + e.message, "err"); setLog(e.message); }
@@ -1512,6 +2040,7 @@ function refreshPolishUi(last) {
   $("btnAnatomyAudit").disabled = !state.workDir;
   $("btnAnatomyPolish").disabled = !state.workDir;
   $("btnHipWidth").disabled = !state.workDir;
+  $("btnSmooth").disabled = !state.workDir;
   $("btnMirrorHalf").disabled = !state.workDir;
   $("btnPolishUndo").disabled = !lp || !lp.backup;
   $("btnPolishUndo").title = lp && lp.backup
@@ -1550,6 +2079,30 @@ $("btnPolish").onclick = async () => {
     setLog(formatPolishReport(res.report, res.backup));
     setStatus(`程序微调完成：骨长误差 ${res.report.bone_error_before.toFixed(5)}m → ${res.report.bone_error_after.toFixed(5)}m；手工点已冻结，不满意可回退`, "ok");
   } catch (e) { setStatus("微调失败: " + e.message, "err"); setLog(e.message); }
+  refreshPolishUi();
+};
+$("btnSmooth").onclick = async () => {
+  if (!state.workDir) { setStatus("请先抽帧", "err"); return; }
+  $("btnSmooth").disabled = true;
+  setStatus("正在做时序平滑…");
+  try {
+    const res = await api("/api/smooth", {
+      work_dir: state.workDir,
+      strength: $("polishStrength").value,
+    });
+    const last = await (await fetch("/api/last")).json();
+    state.frames = last.frames;
+    renderFrames(); drawCanvas();
+    refreshPolishUi(last);
+    const r = res.report;
+    setLog(`时序平滑完成（${r.strength === "standard" ? "标准" : "保守"} / ${r.frames} 帧）\n` +
+      `  颈部弯折跨度: ${r.neck_bend_span_before.toFixed(1)}° → ${r.neck_bend_span_after.toFixed(1)}°` +
+      `（${r.neck_bend_range_before[0]}~${r.neck_bend_range_before[1]}° → ${r.neck_bend_range_after[0]}~${r.neck_bend_range_after[1]}°）\n` +
+      `  最大骨长误差: ${r.bone_error_before.toFixed(6)}m → ${r.bone_error_after.toFixed(6)}m；2D/3D 已同步\n` +
+      `  最大 3D 位移: ${r.max_shift_3d.toFixed(4)}m；改动帧 ${r.changed_frames.join(",")}\n` +
+      `  备份: ${res.backup}（点「回退微调」可精确还原）`);
+    setStatus(`时序平滑完成：颈部弯折跨度 ${r.neck_bend_span_before.toFixed(1)}°→${r.neck_bend_span_after.toFixed(1)}°，骨长误差 ${r.bone_error_after.toFixed(4)}m；不满意可回退`, "ok");
+  } catch (e) { setStatus("时序平滑失败: " + e.message, "err"); setLog(e.message); }
   refreshPolishUi();
 };
 $("btnPolishUndo").onclick = async () => {
@@ -1703,20 +2256,37 @@ $("btnHipWidth").onclick = async () => {
   refreshPolishUi();
 };
 
+function bakeArgs() {
+  return {
+    work_dir: state.workDir,
+    action_name: $("actionName").value.trim() || "InsideBoy_VideoMotion",
+    in_place: $("inPlace").checked,
+    fps: parseFloat($("fps").value) || 24,
+    hand_pose: $("handPose").value,
+    blend_path: $("blendPath").value.trim() || null,
+    character_height: parseFloat($("characterHeight").value) || 1.6,
+  };
+}
+$("btnPreviewGlb").onclick = async () => {
+  if (!state.workDir) { setStatus("请先抽帧", "err"); return; }
+  $("btnPreviewGlb").disabled = true;
+  setStatus("正在生成 Blender 输出预览（不改目标 .blend）…");
+  try {
+    const res = await api("/api/preview_glb", bakeArgs());
+    await loadGlbModel(res.glb_url);
+    setView("glb");
+    setLog((res.create_log ? res.create_log + "\n" : "") + res.log +
+      `\n输出预览 GLB: ${res.glb_url}\n目标 blend（未修改）: ${res.blend_path}`);
+    setStatus("输出预览已就绪：正在播放实际写入 Blender 的角色动画，确认满意后再点「写入 Blender 动画」", "ok");
+  } catch (e) { setStatus("生成输出预览失败: " + e.message, "err"); setLog(e.message); }
+  $("btnPreviewGlb").disabled = false;
+};
 $("btnBake").onclick = async () => {
   if (!state.workDir) { setStatus("请先抽帧", "err"); return; }
   $("btnBake").disabled = true;
   setStatus("正在写入 Blender 动画…");
   try {
-    const res = await api("/api/bake", {
-      work_dir: state.workDir,
-      action_name: $("actionName").value.trim() || "InsideBoy_VideoMotion",
-      in_place: $("inPlace").checked,
-      fps: parseFloat($("fps").value) || 24,
-      hand_pose: $("handPose").value,
-      blend_path: $("blendPath").value.trim() || null,
-      character_height: parseFloat($("characterHeight").value) || 1.6,
-    });
+    const res = await api("/api/bake", bakeArgs());
     setLog((res.create_log ? res.create_log + "\n" : "") + res.log);
     if (res.ok) {
       const prefix = res.created_blend ? `已按当前骨架新建 ${res.character_height}m 人物模型并写入 ` : "已写入 ";
@@ -1752,6 +2322,7 @@ fetch("/api/last").then(r => r.json()).then(res => {
     renderFrames(); drawCanvas();
     setStatus(`已恢复上次结果：${res.frames.length} 帧（可拖拽修正或播放预览）`, "ok");
     $("btnBake").disabled = false;
+    $("btnPreviewGlb").disabled = false;
     refreshPolishUi(res);
     setLog(`work_dir: ${res.work_dir}\nposes: ${res.poses_path}`, false);
   }
@@ -1760,8 +2331,9 @@ fetch("/api/last").then(r => r.json()).then(res => {
 fetch("/api/status").then(r => r.json()).then(j => {
   $("st-blend").textContent = "blend: " + (j.blend_exists ? "已就绪" : "缺失");
   $("st-blend").className = "badge " + (j.blend_exists ? "ok" : "warn");
-  $("st-pose").textContent = "pose模型: " + (j.pose_model ? "已就绪" : "缺失");
-  $("st-pose").className = "badge " + (j.pose_model ? "ok" : "warn");
+  $("st-pose").textContent = "姿态模型: " + (j.pose_backend === "RTMPose" ? "RTMPose-m" : (j.pose_model ? "MediaPipe" : "缺失"));
+  $("st-pose").className = "badge " + ((j.pose_backend === "RTMPose" || j.pose_model) ? "ok" : "warn");
+  $("st-pose").title = j.rtmpose_model ? ("RTMPose 模型: " + j.rtmpose_model) : (j.pose_model ? "MediaPipe 模型" : "未找到姿态模型");
   $("st-blender").textContent = "Blender: " + (j.blender_exists ? "已就绪" : "缺失");
   $("st-blender").className = "badge " + (j.blender_exists ? "ok" : "warn");
 });

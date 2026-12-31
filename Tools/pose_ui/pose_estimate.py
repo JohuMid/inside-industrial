@@ -6,15 +6,22 @@ Low-resolution / low-contrast gameplay video pipeline:
      - B: edge-preserving non-local-means denoise (removes 86 kb/s block noise) + A
      - C: dark-silhouette enhancement via morphological background estimation
   2. Visibility-weighted landmark fusion across variants.
-  3. Silhouette-guided arm repair: MediaPipe systematically drops elbows below
+  3. Crop-and-track detection: the character bbox is located on the dark
+     silhouette (in INSIDE gameplay the boy is only 60-100 px tall in a
+     300x300 frame, far below the detector's working resolution), the crop is
+     upscaled so the detector sees a full-size figure, and landmarks are
+     mapped back to full-frame coordinates.  The full-frame pass doubles as
+     the hint provider and the fallback.
+  4. Silhouette-guided arm repair: MediaPipe systematically drops elbows below
      the torso on tiny side-view silhouettes and folds the far wrist back to the
      shoulder.  The dark foreground map anchors wrists and lifts elbows into the
      shoulder band without losing front/back swing direction.
-  4. Temporal One-Euro filtering + rig-proportion bone-length projection.
+  5. Temporal One-Euro filtering + rig-proportion bone-length projection.
 """
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 from pathlib import Path
@@ -25,6 +32,8 @@ from PIL import Image
 TOOLS_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(TOOLS_DIR))
 from pose_common import KEYPOINTS, empty_pose  # noqa: E402
+from reference_rig import ARM_LEN_RATIO as _ARM_LEN_RATIO  # noqa: E402
+from reference_rig import TREE_EDGES, UPPER_ARM_RATIO as _UPPER_ARM_RATIO  # noqa: E402
 
 MODEL_PATH = TOOLS_DIR / "models" / "pose_landmarker_lite.task"
 FULL_MODEL_PATH = TOOLS_DIR / "models" / "pose_landmarker_full.task"
@@ -65,6 +74,10 @@ def _get_landmarker():
             min_pose_detection_confidence=0.05,
             min_pose_presence_confidence=0.05,
             min_tracking_confidence=0.05,
+            # Required for a clean person silhouette; used by the silhouette
+            # limb fitter instead of the dark-intensity mask, which merges the
+            # boy with the dark floor/wall band in INSIDE scenes.
+            output_segmentation_masks=True,
         )
         _LANDMARKER = mp.tasks.vision.PoseLandmarker.create_from_options(opts)
         return _LANDMARKER
@@ -134,8 +147,12 @@ def make_variants(rgb: Image.Image, target: int = 512) -> tuple[list[np.ndarray]
     return [var_a, var_b, var_c], dark
 
 
-def _detect_variants(landmarker, variants: list[np.ndarray]):
-    """Run MediaPipe on each variant, return list of (xy[33,2], vis[33], z[33])."""
+def _detect_variants(landmarker, variants: list[np.ndarray], want_masks: bool = False):
+    """Run MediaPipe on each variant, return list of (xy[33,2], vis[33], z[33]).
+
+    With `want_masks=True` each item also carries MediaPipe's person
+    segmentation mask (crop-space 0..1 float map) as a 4th element.
+    """
     import mediapipe as mp
     out = []
     for arr in variants:
@@ -150,7 +167,17 @@ def _detect_variants(landmarker, variants: list[np.ndarray]):
         vis = np.array([getattr(q, "visibility", 1.0) for q in p], dtype=float)
         xy = np.array([[q.x, q.y] for q in p], dtype=float)
         z = np.array([getattr(q, "z", 0.0) for q in p], dtype=float)
-        out.append((xy, vis, z))
+        if want_masks:
+            seg = None
+            masks = getattr(det, "segmentation_masks", None)
+            if masks:
+                m = np.asarray(masks[0].numpy_view(), dtype=np.float32)
+                if m.ndim == 3:
+                    m = m[:, :, 0]
+                seg = np.clip(m, 0.0, 1.0).copy()
+            out.append((xy, vis, z, seg))
+        else:
+            out.append((xy, vis, z))
     return out
 
 
@@ -173,20 +200,199 @@ def _fuse_detections(dets: list[tuple[np.ndarray, np.ndarray, np.ndarray]]):
     return xy / wsum[:, None], vis / np.maximum(wsum, 1e-6), z / np.maximum(wsum, 1e-6)
 
 
-def estimate_pose(image_path: Path, upscale: int = 2) -> dict:
-    """Return {keypoints, facing, detected, confidence} in normalized image coords."""
+_REQUIRED_IDX = (NOSE, L_SHOULDER, R_SHOULDER, L_HIP, R_HIP, L_KNEE, R_KNEE)
+
+
+def _confidence(vis: np.ndarray) -> float:
+    """Mean visibility of the landmarks required for a usable pose."""
+    return float(np.mean(vis[list(_REQUIRED_IDX)]))
+
+
+def _fuse_or_none(dets: list):
+    """Fuse detections, mapping a no-detection result to a single None."""
+    fused = _fuse_detections(dets)
+    return fused if fused is not None and fused[0] is not None else None
+
+
+def _character_crop_bbox(dark: np.ndarray,
+                         hint: tuple[float, float] | None = None):
+    """Normalized (x0, y0, x1, y1) bbox of the character's dark silhouette.
+
+    Reuses the morphological-background dark map from make_variants (variant
+    C).  When several dark blobs exist (shadows, other characters, props), an
+    optional `hint` = rough body center from the full-frame pass biases the
+    component choice; without a hint the largest component wins (the boy is
+    normally the dominant dark object in INSIDE frames).
+    """
+    import cv2
+    h, w = dark.shape[:2]
+    dark_u8 = np.clip(dark, 0, 255).astype(np.uint8)
+    if hint is not None:
+        # Focus the segmentation around the predicted hips: on INSIDE frames
+        # the boy is connected to the dark floor band, otherwise the largest
+        # component is a full-width strip rather than the character.
+        hx, hy = int(hint[0] * w), int(hint[1] * h)
+        x0 = max(0, hx - int(0.20 * w))
+        x1 = min(w, hx + int(0.20 * w))
+        y0 = max(0, hy - int(0.20 * h))
+        y1 = min(h, hy + int(0.24 * h))
+        focus = np.zeros_like(dark_u8)
+        focus[y0:y1, x0:x1] = dark_u8[y0:y1, x0:x1]
+        dark_u8 = focus
+    th = cv2.threshold(dark_u8, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]
+    th = cv2.morphologyEx(th, cv2.MORPH_CLOSE,
+                          cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+    n, _lab, stats, cent = cv2.connectedComponentsWithStats(th, 8)
+    best, best_score = -1, -1.0
+    for j in range(1, n):
+        area = int(stats[j, cv2.CC_STAT_AREA])
+        if area < max(80, int(0.0015 * h * w)):
+            continue
+        score = float(area)
+        if hint is not None:
+            dx = cent[j][0] / w - hint[0]
+            dy = cent[j][1] / h - hint[1]
+            # Floor the hint factor so area still dominates when the hint is
+            # far away from every component (never let it collapse to noise).
+            score *= max(math.exp(-((dx / 0.22) ** 2 + (dy / 0.22) ** 2)), 0.10)
+        if score > best_score:
+            best_score, best = score, j
+    if best < 0:
+        return None
+    x, y = int(stats[best, cv2.CC_STAT_LEFT]), int(stats[best, cv2.CC_STAT_TOP])
+    bw, bh = int(stats[best, cv2.CC_STAT_WIDTH]), int(stats[best, cv2.CC_STAT_HEIGHT])
+    return (x / w, y / h, (x + bw) / w, (y + bh) / h)
+
+
+def _kp_span_bbox(xy: np.ndarray, vis: np.ndarray):
+    """Fallback bbox: span of confidently detected landmarks (no dark map)."""
+    keep = vis > 0.15
+    if not np.any(keep):
+        return None
+    x0, y0 = xy[keep].min(axis=0)
+    x1, y1 = xy[keep].max(axis=0)
+    return (float(x0), float(y0), float(x1), float(y1))
+
+
+def _plausible_person_bbox(bbox) -> bool:
+    """Reject landmark spans that clearly cover background instead of a figure."""
+    if bbox is None:
+        return False
+    bw, bh = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    return 0.02 < bw < 0.75 and 0.04 < bh < 0.85
+
+
+def _crop_window(bbox, margin: float = 0.35):
+    """Expand a normalized bbox by margin * max(bw, bh) per side, clipped."""
+    x0, y0, x1, y1 = bbox
+    bw, bh = max(x1 - x0, 1e-3), max(y1 - y0, 1e-3)
+    m = margin * max(bw, bh)
+    win = (max(0.0, x0 - m), max(0.0, y0 - m), min(1.0, x1 + m), min(1.0, y1 + m))
+    if win[2] - win[0] < 0.01 or win[3] - win[1] < 0.01:
+        return None
+    return win
+
+
+def estimate_pose(image_path: Path, upscale: int = 2, forced_window=None,
+                  want_silhouette: bool = False) -> dict:
+    """Return {keypoints, facing, detected, confidence} in normalized image coords.
+
+    `forced_window` = normalized (x0, y0, x1, y1) crop window from a neighbor
+    frame; used as a temporal fallback when the full-frame pass finds nothing.
+    `want_silhouette=True` adds a non-serializable "silhouette" entry
+    ({mask, window}) with MediaPipe's person mask in crop space.
+    """
     result = {"keypoints": empty_pose(), "facing": "right", "detected": False, "confidence": 0.0}
     landmarker = _get_landmarker()
     if landmarker is None:
         return result
 
     with Image.open(image_path) as im:
-        variants, dark = make_variants(im.convert("RGB"))
+        rgb = im.convert("RGB")
 
-    dets = _detect_variants(landmarker, variants)
-    if not dets:
+    # Pass 1: full-frame detection (fast; doubles as the crop hint and the
+    # fallback when the crop pass fails).
+    variants, dark = make_variants(rgb)
+    fused = _fuse_or_none(_detect_variants(landmarker, variants))
+
+    # Pass 2: crop-and-track.  The boy occupies only 60-110 px of a 400x400
+    # INSIDE frame -- far below the detector's working resolution.  A tight
+    # walker crop (from the full-frame landmarks when they are reliable,
+    # otherwise from the dark silhouette) is upscaled so the detector sees a
+    # full-size figure, and landmarks are mapped back to full-frame coords.
+    crop_info: dict | None = None
+    silhouette: dict | None = None
+    chosen = fused
+    hint = None
+    if fused is not None:
+        hint = (0.5 * float(fused[0][L_HIP, 0] + fused[0][R_HIP, 0]),
+                0.5 * float(fused[0][L_HIP, 1] + fused[0][R_HIP, 1]))
+    # Prefer the landmark span: the dark silhouette frequently merges with the
+    # dark floor/shadow band into one full-width strip, which used to make the
+    # "crop" span the whole frame and defeat the upscale entirely.
+    kp_bbox = _kp_span_bbox(fused[0], fused[1]) if fused is not None else None
+    if forced_window is not None:
+        win = tuple(float(v) for v in forced_window)
+        bbox = win
+    else:
+        if kp_bbox is not None and fused is not None and _confidence(fused[1]) >= 0.35 \
+                and _plausible_person_bbox(kp_bbox):
+            bbox = kp_bbox
+        elif dark is not None:
+            bbox = _character_crop_bbox(dark, hint) or kp_bbox
+        else:
+            bbox = kp_bbox
+        win = _crop_window(bbox, margin=0.45) if bbox is not None else None
+    if win is not None and (win[2] - win[0]) * (win[3] - win[1]) < 0.95:
+        w, h = rgb.size
+        px0, py0 = int(round(win[0] * w)), int(round(win[1] * h))
+        px1 = max(px0 + 8, int(round(win[2] * w)))
+        py1 = max(py0 + 8, int(round(win[3] * h)))
+        crop = rgb.crop((px0, py0, px1, py1))
+        crop_variants, _ = make_variants(crop)
+        crop_dets = _detect_variants(landmarker, crop_variants, want_masks=True)
+        cfused = _fuse_or_none([(d[0], d[1], d[2]) for d in crop_dets])
+        chosen_mask = None
+        if cfused is not None:
+            best_m, best_c = None, -1.0
+            for d in crop_dets:
+                seg = d[3] if len(d) > 3 else None
+                if seg is None:
+                    continue
+                c = _confidence(d[1])
+                if c > best_c:
+                    best_c, best_m = c, seg
+            chosen_mask = best_m
+        if cfused is not None:
+            cxy, cvis, cz = cfused
+            conf_crop = _confidence(cvis)
+            conf_full = _confidence(fused[1]) if fused is not None else -1.0
+            # Trust the high-resolution crop unless it detected markedly worse
+            # than the full-frame pass (guards against a mis-picked bbox).
+            if conf_crop >= 0.5 * conf_full:
+                sx, sy = (px1 - px0) / w, (py1 - py0) / h
+                chosen = (np.column_stack([px0 / w + cxy[:, 0] * sx,
+                                           py0 / h + cxy[:, 1] * sy]),
+                          cvis, cz)
+                crop_info = {
+                    "bbox": [round(float(v), 4) for v in bbox],
+                    "window": [round(float(v), 4) for v in win],
+                    "crop_px": [px1 - px0, py1 - py0],
+                    "confidence_crop": round(conf_crop, 3),
+                    "confidence_full": round(max(conf_full, 0.0), 3),
+                }
+                silhouette = ({"mask": chosen_mask, "window": list(win)}
+                              if chosen_mask is not None else None)
+            else:
+                silhouette = None
+        else:
+            silhouette = None
+    else:
+        silhouette = None
+
+    if chosen is None:
         return result
-    xy, vis, z = _fuse_detections(dets)
+    xy, vis, z = chosen
 
     required = [NOSE, L_SHOULDER, R_SHOULDER, L_HIP, R_HIP, L_KNEE, R_KNEE]
     conf = float(np.mean(vis[required]))
@@ -236,12 +442,51 @@ def estimate_pose(image_path: Path, upscale: int = 2) -> dict:
     near_side = "r" if z_r < z_l else "l"
 
     repair_occluded_limbs(kp)
-    if dark is not None:
-        repair_arms_with_silhouette(kp, dark, vis, facing)
+    arm_dark = dark
+    if not _dark_usable(dark):
+        # Saturated scene: the global dark map cannot anchor anything, but the
+        # character's own window still separates him from the haze.  Localized
+        # re-thresholding restores the wrist anchor instead of skipping it
+        # (skipping left MediaPipe's collapsed wrists stuck to the torso).
+        arm_dark = _localize_dark(dark, kp)
+    if arm_dark is not None:
+        repair_arms_with_silhouette(kp, arm_dark, vis, facing)
 
-    return {"keypoints": kp, "facing": facing, "detected": True,
-            "confidence": round(conf, 3), "vis": [round(float(v), 3) for v in vis],
-            "z": [round(float(v), 4) for v in z], "near_side": near_side}
+    # Prefer RTMPose (ONNX, halpe26) for the actual joint coordinates when its
+    # model is installed: MediaPipe remains the person locator / mask provider
+    # and fallback, because BlazePose is too weak on this tiny dark character.
+    backend = "mediapipe"
+    try:
+        import pose_rtmpose as _rtm
+    except Exception:
+        _rtm = None
+    if _rtm is not None and _rtm.available():
+        w_img, h_img = rgb.size
+        mb = None
+        if silhouette is not None and silhouette.get("mask") is not None:
+            mb = _rtm.bbox_from_crop_mask(silhouette["mask"], silhouette["window"], w_img, h_img)
+        if mb is None:
+            pts = np.asarray(list(kp.values()), dtype=float)
+            lo, hi = pts.min(axis=0), pts.max(axis=0)
+            bw = max(float(hi[0] - lo[0]), 0.04)
+            bh = max(float(hi[1] - lo[1]), 0.04)
+            mb = [(lo[0] - 0.06 * bw) * w_img, (lo[1] - 0.06 * bh) * h_img,
+                  (hi[0] + 0.06 * bw) * w_img, (hi[1] + 0.06 * bh) * h_img]
+        img_rgb = np.asarray(rgb.convert("RGB"), dtype=np.uint8)
+        rr = _rtm.estimate(img_rgb, mb)
+        if rr is not None:
+            kp = rr["keypoints"]
+            facing = rr["facing"]
+            backend = "rtmpose"
+
+    out = {"keypoints": kp, "facing": facing, "detected": True,
+           "confidence": round(conf, 3), "vis": [round(float(v), 3) for v in vis],
+           "z": [round(float(v), 4) for v in z], "near_side": near_side,
+           "pose_backend": backend,
+           "crop": crop_info, "crop_used": crop_info is not None}
+    if want_silhouette and silhouette is not None:
+        out["silhouette"] = silhouette
+    return out
 
 
 def repair_occluded_limbs(kp: dict) -> None:
@@ -274,6 +519,56 @@ def repair_occluded_limbs(kp: dict) -> None:
                                   float(kp[an][1] + (kp[f"toe_{other}"][1] - kp[oan][1]))]
 
 
+def _dark_usable(dark: np.ndarray | None) -> bool:
+    """Whether the dark map can meaningfully segment the character.
+
+    On fog / open-sea frames the morphological background estimate saturates:
+    Otsu flags nearly half the frame as foreground, and every silhouette-guided
+    correction would chase background texture instead of the boy.
+    """
+    if dark is None:
+        return False
+    import cv2
+    d8 = dark if dark.dtype == np.uint8 else np.clip(dark, 0, 255).astype(np.uint8)
+    th = cv2.threshold(d8, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]
+    return float(np.mean(th > 0)) < 0.45
+
+
+def _localize_dark(dark: np.ndarray | None, kp: dict) -> np.ndarray | None:
+    """Re-cover a usable dark map on saturated scenes by local re-thresholding.
+
+    The global dark map is useless on fog/sea frames, but inside the
+    character's own window the boy is still the darkest blob, so a windowed
+    Otsu (guarded by a plausible foreground fraction) recovers arm anchors.
+    Everything outside the window is zeroed so far-away background texture
+    can never pull a wrist.
+    """
+    if dark is None:
+        return None
+    import cv2
+    H, W = dark.shape[:2]
+    pts = [kp[k] for k in ("head_top", "neck", "pelvis", "shoulder_l", "shoulder_r",
+                           "hip_l", "hip_r", "knee_l", "knee_r", "ankle_l", "ankle_r")]
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    x0 = int(np.clip((min(xs) - 0.10) * W, 0, W - 24))
+    x1 = int(np.clip((max(xs) + 0.10) * W, 24, W))
+    y0 = int(np.clip((min(ys) - 0.06) * H, 0, H - 24))
+    y1 = int(np.clip((max(ys) + 0.10) * H, 24, H))
+    if x1 - x0 < 24 or y1 - y0 < 24:
+        return None
+    win = dark[y0:y1, x0:x1]
+    w8 = win if win.dtype == np.uint8 else np.clip(win, 0, 255).astype(np.uint8)
+    th = cv2.threshold(w8, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]
+    frac = float(np.mean(th > 0))
+    if not 0.02 < frac < 0.60:
+        return None
+    out = np.zeros_like(dark)
+    fg = th > 0
+    out[y0:y1, x0:x1][fg] = win[fg]
+    return out
+
+
 def repair_arms_with_silhouette(kp: dict, dark: np.ndarray, vis: np.ndarray, facing: str) -> None:
     """Correct the two most common low-res arm failures using the dark silhouette.
 
@@ -290,8 +585,8 @@ def repair_arms_with_silhouette(kp: dict, dark: np.ndarray, vis: np.ndarray, fac
                        (kp["shoulder_l"][1] + kp["shoulder_r"][1]) * 0.5])
     torso_h = max(0.03, float(kp["pelvis"][1] - sh_mid[1]))
     body_h = max(0.05, abs(float(kp["head_top"][1]) - (kp["ankle_l"][1] + kp["ankle_r"][1]) * 0.5))
-    arm_len = 0.26 * body_h
-    upper_ratio = 0.1320 / (0.1320 + 0.1281)
+    arm_len = _ARM_LEN_RATIO * body_h
+    upper_ratio = _UPPER_ARM_RATIO
 
     # First pass: recover horizontal swing direction for each arm.
     hdir = {}
@@ -381,16 +676,8 @@ def fill_missing_poses(frames: list[dict]) -> None:
 
 
 # Tree edges rooted at pelvis used for 2D bone-length regularization.
-# Ratio = rest bone length / character height (1.0847m) from inside_boy.blend.
-TREE_EDGES = (
-    ("pelvis", "neck", 0.2677), ("neck", "head", 0.0956), ("head", "head_top", 0.0956),
-    ("neck", "shoulder_l", 0.0882), ("shoulder_l", "elbow_l", 0.1320), ("elbow_l", "wrist_l", 0.1281),
-    ("neck", "shoulder_r", 0.0882), ("shoulder_r", "elbow_r", 0.1320), ("elbow_r", "wrist_r", 0.1281),
-    ("pelvis", "hip_l", 0.0556), ("hip_l", "knee_l", 0.2383), ("knee_l", "ankle_l", 0.2352),
-    ("ankle_l", "toe_l", 0.0930),
-    ("pelvis", "hip_r", 0.0556), ("hip_r", "knee_r", 0.2383), ("knee_r", "ankle_r", 0.2352),
-    ("ankle_r", "toe_r", 0.0930),
-)
+# Ratios come from the active recognition prior in reference_rig.py
+# (legacy = inside_boy.blend T-pose; table = 1.62 m arms-down canonical skeleton).
 
 
 def _one_euro(values: np.ndarray, times: np.ndarray, min_cutoff: float = 0.6,
@@ -426,14 +713,26 @@ def temporal_refine(frames: list[dict]) -> None:
 
     seq = {k: np.array([f["keypoints"][k] for f in frames], dtype=float) for k in KEYPOINTS}
 
-    # 1) Spike suppression + One-Euro smoothing
+    # 1) Robust glitch suppression: relax points that jump away from the
+    # midpoint of their two neighbours.  Iterating lets 2-3 frame RTMPose
+    # mis-detections (e.g. a knee that snaps onto the other leg for two
+    # frames) settle back onto the surrounding trajectory, while genuine
+    # smooth motion (including linear ramps) stays untouched.  The gate
+    # scales with the sampling interval so sparse clips are not flattened.
+    dt_med = float(np.median(np.diff(times))) if n > 1 else 0.0333
+    gate = 0.012 * max(1.0, dt_med / 0.0333)
     for k in KEYPOINTS:
         for c in (0, 1):
-            vals = seq[k][:, c]
-            for i in range(1, n - 1):
-                med = np.median([vals[i - 1], vals[i], vals[i + 1]])
-                if abs(vals[i] - med) > 0.035 and vals[i - 1] != vals[i + 1]:
-                    vals[i] = med
+            vals = seq[k][:, c].copy()
+            for _ in range(4):
+                changed = False
+                for i in range(1, n - 1):
+                    mid = 0.5 * (vals[i - 1] + vals[i + 1])
+                    if abs(vals[i] - mid) > gate:
+                        vals[i] = mid
+                        changed = True
+                if not changed:
+                    break
             seq[k][:, c] = _one_euro(vals, times)
 
     # 2) Median 2D bone lengths, clamped by inside_boy rig proportions.
@@ -495,9 +794,47 @@ _SIL_LIMITS = ((-125, 125), (-140, 140), (-125, 125), (-140, 140),
                (-150, 150), (-140, 140), (-150, 150), (-140, 140))
 
 
+def _mask_matches_body(mask: np.ndarray, kp: dict) -> bool:
+    """True when the silhouette actually covers the detected torso/head.
+
+    In dark INSIDE scenes the morphological dark map often merges the boy
+    with the dark floor/wall band, returning a full-width strip.  Fitting
+    limbs against that strip drags feet/hands into background geometry, so
+    such a mask must be discarded instead of trusted.
+    """
+    import cv2
+    size = mask.shape[0]
+    ys, xs = np.where(mask > 0)
+    if xs.size == 0:
+        return False
+    bw = float(xs.max() - xs.min() + 1)
+    bh = float(ys.max() - ys.min() + 1)
+    # A wide, low strip is the dark floor/wall band, not a standing figure.
+    if bw > 2.2 * bh:
+        return False
+    grown = cv2.dilate(mask, np.ones((9, 9), np.uint8))
+    hits = 0
+    for k in ("head_top", "head", "neck", "pelvis", "shoulder_l", "shoulder_r"):
+        x = int(round(float(kp[k][0]) * size))
+        y = int(round(float(kp[k][1]) * size))
+        x = max(0, min(size - 1, x))
+        y = max(0, min(size - 1, y))
+        if grown[y, x] > 0:
+            hits += 1
+    return hits >= 4
+
+
 def _dark_mask_from_image(path: str | Path, pelvis_hint: tuple[float, float],
                           size: int = 512) -> tuple[np.ndarray | None, np.ndarray | None]:
-    """Extract the dark character silhouette as a binary mask (largest component near pelvis)."""
+    """Extract the dark character silhouette as a binary mask near the pelvis.
+
+    Fails closed on low-contrast scenes (open sea, fog, backlit haze) where the
+    global Otsu threshold flags most of the frame as foreground: there it
+    retries with a hard percentile threshold inside a hint-centered window
+    (the boy is usually the darkest blob there), and returns ``None`` when no
+    plausible silhouette remains so every silhouette-guided correction can
+    skip the frame instead of fitting limbs to background texture.
+    """
     import cv2
     with Image.open(path) as im:
         bgr = cv2.cvtColor(np.asarray(im.convert("RGB"), dtype=np.uint8), cv2.COLOR_RGB2BGR)
@@ -508,23 +845,50 @@ def _dark_mask_from_image(path: str | Path, pelvis_hint: tuple[float, float],
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (61, 61))
     bg = cv2.morphologyEx(g, cv2.MORPH_CLOSE, k)
     dark = cv2.GaussianBlur(np.clip(bg - g, 0, 255).astype(np.uint8), (0, 0), 1.0)
+
+    def _pick(th: np.ndarray, hint_px: tuple[float, float], min_area: int):
+        n, lab, stats, cent = cv2.connectedComponentsWithStats(th, 8)
+        best, best_score = None, -1.0
+        for j in range(1, n):
+            area = stats[j, cv2.CC_STAT_AREA]
+            if area < min_area:
+                continue
+            d = float(np.hypot(cent[j][0] - hint_px[0], cent[j][1] - hint_px[1])) / size
+            if d > 0.14:
+                continue
+            score = area * np.exp(-(d / 0.18) ** 2)
+            if score > best_score:
+                best_score, best = score, j
+        if best is None:
+            return None
+        mask = (lab == best).astype(np.uint8)
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE,
+                                cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+        return mask
+
+    hint_px = (float(pelvis_hint[0]) * size, float(pelvis_hint[1]) * size)
     th = cv2.threshold(dark, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]
-    n, lab, stats, cent = cv2.connectedComponentsWithStats(th, 8)
-    best, best_score = None, -1.0
-    for j in range(1, n):
-        area = stats[j, cv2.CC_STAT_AREA]
-        if area < 200:
-            continue
-        d = float(np.hypot(cent[j][0] / size - pelvis_hint[0], cent[j][1] / size - pelvis_hint[1]))
-        score = area * np.exp(-(d / 0.18) ** 2)
-        if score > best_score:
-            best_score, best = score, j
-    if best is None:
-        return None, dark
-    mask = (lab == best).astype(np.uint8)
-    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE,
-                            cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
-    return mask, dark
+    mask = _pick(th, hint_px, 200)
+    if mask is not None and float(np.mean(mask)) <= 0.50:
+        return mask, dark
+
+    # Saturated-scene fallback: hard local percentile threshold around the hint.
+    x0 = int(np.clip((pelvis_hint[0] - 0.20) * size, 0, size - 32))
+    x1 = int(np.clip((pelvis_hint[0] + 0.20) * size, 32, size))
+    y0 = int(np.clip((pelvis_hint[1] - 0.26) * size, 0, size - 32))
+    y1 = int(np.clip((pelvis_hint[1] + 0.24) * size, 32, size))
+    win = dark[y0:y1, x0:x1]
+    if win.size >= 400:
+        loc = (win >= max(float(np.percentile(win, 90.0)), 8.0)).astype(np.uint8) * 255
+        th2 = np.zeros_like(dark)
+        th2[y0:y1, x0:x1] = loc
+        m2 = _pick(th2, hint_px, 100)
+        if m2 is not None and float(np.mean(m2)) <= 0.50:
+            # _pick returns a full-size mask (same shape as th2 / dark): the
+            # window is already encoded in th2, so do not paste it into a
+            # cropped slice (that raised a broadcast error).
+            return m2, dark
+    return None, dark
 
 
 def _sil_build_kp(mp: dict, H: float, facing: str, params: np.ndarray) -> dict[str, np.ndarray]:
@@ -768,6 +1132,54 @@ def _leg_angle_valid(p: np.ndarray) -> bool:
     return True
 
 
+def _refine_arms_with_silhouette(kp: dict, H: float, mask: np.ndarray) -> None:
+    """Reconstruct elbows with 2-bone IK from MediaPipe shoulder/wrist.
+
+    The shoulder->wrist distance fixes the elbow to one of two circle
+    intersections; the person mask picks the intersection that lies inside
+    the silhouette (e.g. the bent running arm instead of a straight stick).
+    """
+    import cv2
+    size = mask.shape[0]
+    inside = cv2.distanceTransform((mask > 0).astype(np.uint8), cv2.DIST_L2, 3)
+    L1, L2 = 0.1502 * H, 0.1456 * H
+
+    def sample(pt) -> float:
+        ix = int(np.clip(pt[0] * size, 0, size - 1))
+        iy = int(np.clip(pt[1] * size, 0, size - 1))
+        return float(inside[iy, ix])
+
+    for s in ("l", "r"):
+        sh = np.array(kp[f"shoulder_{s}"], dtype=float)
+        wr = np.array(kp[f"wrist_{s}"], dtype=float)
+        v = wr - sh
+        d = float(np.linalg.norm(v))
+        if d < 1e-4:
+            continue
+        u = v / d
+        if d >= L1 + L2 - 1e-4:
+            kp[f"elbow_{s}"] = [float(sh[0] + u[0] * L1), float(sh[1] + u[1] * L1)]
+            continue
+        a = (L1 * L1 - L2 * L2 + d * d) / (2.0 * d)
+        h = math.sqrt(max(L1 * L1 - a * a, 0.0))
+        base = sh + u * a
+        perp = np.array([-u[1], u[0]])
+        c1, c2 = base + perp * h, base - perp * h
+
+        def score(c) -> float:
+            m1 = sh + (c - sh) * 0.55
+            m2 = c + (wr - c) * 0.55
+            return sample(c) + 0.4 * (sample(m1) + sample(m2))
+
+        s1, s2 = score(c1), score(c2)
+        mp_el = np.array(kp[f"elbow_{s}"], dtype=float)
+        if abs(s1 - s2) < 0.15:
+            chosen = c1 if np.linalg.norm(c1 - mp_el) <= np.linalg.norm(c2 - mp_el) else c2
+        else:
+            chosen = c1 if s1 > s2 else c2
+        kp[f"elbow_{s}"] = [float(np.clip(chosen[0], 0, 1)), float(np.clip(chosen[1], 0, 1))]
+
+
 def silhouette_refine_sequence(frames: list[dict], enable: bool = True) -> None:
     """Jointly fit left/right limb angles to the character silhouette across frames.
 
@@ -784,38 +1196,81 @@ def silhouette_refine_sequence(frames: list[dict], enable: bool = True) -> None:
     import cv2
 
     raw_items = []
-    for f in frames:
+    keep: list[int] = []
+    for fi, f in enumerate(frames):
         raw = f.get("raw")
         if not raw or not Path(raw).exists():
             return
+        if f.get("pose_backend") == "rtmpose":
+            # RTMPose joints are already well aligned; do not let the legacy
+            # silhouette limb search pull them back toward the torso.
+            continue
         mp = f["keypoints"]
-        mask, dark = _dark_mask_from_image(raw, (mp["pelvis"][0], mp["pelvis"][1]))
-        if mask is None or int(np.count_nonzero(mask)) < 200:
-            return
+        mask, dark = None, None
+        mp_mask = f.get("mask")
+        if mp_mask and Path(mp_mask).exists():
+            try:
+                import cv2 as _cv2
+                with Image.open(mp_mask) as mim:
+                    arr = np.asarray(mim.convert("L"), dtype=np.uint8)
+                if arr.shape[0] != 512 or arr.shape[1] != 512:
+                    arr = _cv2.resize(arr, (512, 512), interpolation=_cv2.INTER_AREA)
+                cand = (arr > 127).astype(np.uint8)
+                if int(np.count_nonzero(cand)) >= 200 and _mask_matches_body(cand, mp):
+                    mask, dark = cand, arr.astype(np.float32)
+            except Exception as exc:
+                print(f"[silhouette] load mask failed for frame {fi}: {exc}", file=sys.stderr)
+        if mask is None:
+            mask, dark = _dark_mask_from_image(raw, (mp["pelvis"][0], mp["pelvis"][1]))
+        if mask is None or int(np.count_nonzero(mask)) < 200 \
+                or not _mask_matches_body(mask, mp):
+            # Saturated / low-contrast scene: leave this frame's detection
+            # untouched rather than fitting limbs to background texture.
+            continue
         vis = f.get("vis")
         # Snapshot MediaPipe's L/R-labelled limb positions BEFORE the torso
         # recalibration and silhouette overwrite below.  These are the only
         # frame-by-frame cue that tells which physical side is near/leading.
         mp_limbs = {k: list(v) for k, v in mp.items()
                     if k not in ("head_top", "head", "neck", "pelvis")}
-        raw_items.append((mp, mp_limbs, vis, f.get("facing", "right"), mask, dark))
+        raw_items.append((mp, mp_limbs, vis, f.get("facing", "right"), mask, dark,
+                          bool(f.get("crop_used", False))))
+        keep.append(fi)
+    if not raw_items:
+        return
 
     items = []
-    for mp, mp_limbs, vis, facing, mask, dark in raw_items:
+    for mp, mp_limbs, vis, facing, mask, dark, crop_used in raw_items:
         ys, xs = np.where(mask > 0)
         size = mask.shape[0]
         y_top = float(ys.min() / size)
         y_bot = float(ys.max() / size)
 
-        # Correct MediaPipe's occasional head drop.
-        gap = mp["head_top"][1] - y_top
-        if 0.025 < gap < 0.10:
-            top_band = xs[ys < ys.min() + max(2, int(0.015 * size))]
-            hx = float(np.median(top_band) / size) if len(top_band) else mp["head_top"][0]
+        # Correct MediaPipe's occasional head drop -- but only when the pose
+        # came from the low-quality full-frame fallback.  Crop-and-track frames
+        # carry a trustworthy head: the silhouette top there routinely lands on
+        # background geometry (wreckage, furniture corners) that would drag
+        # the rebuilt head up and off the boy.
+        head_x = float(mp["head_top"][0])
+        near_head = np.abs(xs / size - head_x) < 0.025
+        y_top_head = float(ys[near_head].min() / size) if np.any(near_head) else y_top
+        gap = mp["head_top"][1] - y_top_head
+        head_like = False
+        top_band = np.empty(0, dtype=xs.dtype)
+        if not crop_used and 0.025 < gap < 0.10:
+            band_top = int(ys[near_head].min()) if np.any(near_head) else int(ys.min())
+            top_band = xs[ys < band_top + max(2, int(0.015 * size))]
+        if len(top_band):
+            band_w = (float(top_band.max()) - float(top_band.min())) / size
+            band_cx = (float(top_band.max()) + float(top_band.min())) / (2.0 * size)
+            body_h = max(float(y_bot) - y_top_head, 0.05)
+            head_like = band_w < 0.30 * body_h and abs(band_cx - head_x) < 0.045
+        if head_like:
+            hx = float(np.median(top_band) / size)
             up = np.array(mp["neck"], dtype=float) - np.array(mp["pelvis"], dtype=float)
             up /= max(float(np.linalg.norm(up)), 1e-6)
-            H_est = float(np.clip(y_bot - y_top, 0.12, 0.30))
-            new_top = np.array([hx, y_top])
+            H_est = float(np.clip(y_bot - y_top_head, 0.12, 0.30))
+            new_top = np.array([hx, y_top_head])
             new_head = new_top - up * (0.101 / 1.1252 * H_est)
             new_neck = new_top - up * (0.225 / 1.1252 * H_est)
             mp["head_top"] = [float(new_top[0]), float(new_top[1])]
@@ -1006,38 +1461,11 @@ def silhouette_refine_sequence(frames: list[dict], enable: bool = True) -> None:
             return sc - _prior_pen(p, old_p, anchors[i], weights[i], True,
                                    rel_target[i], rel_conf[i])
 
+        # Arms come from the high-resolution MediaPipe crop detection (pale
+        # hands/forearms are strong cues); the side-view capsule IoU fit used
+        # to pull both wrists onto the torso.  Only legs are searched here;
+        # elbows are reconstructed afterward with a silhouette-aware 2-bone IK.
         for _outer in range(2):
-            for direction in (1, -1):
-                order = range(n) if direction == 1 else range(n - 1, -1, -1)
-                for i in order:
-                    old_p = P[i - direction] if 0 <= i - direction < n else P[i]
-                    starts = [anchors[i][4:].copy(), np.array(_ARM_STARTS[0], dtype=float)]
-                    if direction == -1 or i > 0:
-                        starts.append(old_p[4:].copy())
-                    best_arm, best_sc = None, -1e9
-                    for st in starts:
-                        cand = P[i].copy()
-                        cand[4:] = st
-                        if not _arm_angle_valid(cand[4:]):
-                            continue
-                        for rng, stp in ((42, 7), (15, 5)):
-                            for j in range(4, 8):
-                                lo, hi = _ARM_LIMITS[j - 4]
-                                grid = np.linspace(max(lo, cand[j] - rng), min(hi, cand[j] + rng), stp)
-                                bv, bs = cand[j], arm_score(i, cand, old_p)
-                                for v in grid:
-                                    cand[j] = v
-                                    if not _arm_angle_valid(cand[4:]):
-                                        continue
-                                    sc = arm_score(i, cand, old_p)
-                                    if sc > bs:
-                                        bs, bv = sc, float(v)
-                                cand[j] = bv
-                        sc = arm_score(i, cand, old_p)
-                        if sc > best_sc:
-                            best_sc, best_arm = sc, cand[4:].copy()
-                    if best_arm is not None:
-                        P[i, 4:] = best_arm
             for direction in (1, -1):
                 order = range(n) if direction == 1 else range(n - 1, -1, -1)
                 for i in order:
@@ -1069,7 +1497,7 @@ def silhouette_refine_sequence(frames: list[dict], enable: bool = True) -> None:
                             best_sc, best_leg = sc, cand[:4].copy()
                     if best_leg is not None:
                         P[i, :4] = best_leg
-        total = sum(arm_score(i, P[i], P[i]) + leg_score(i, P[i], P[i]) for i in range(n))
+        total = sum(leg_score(i, P[i], P[i]) for i in range(n))
         return total, P
 
     # Keep MediaPipe's world-space L/R labels as the baseline (its z/visibility
@@ -1080,11 +1508,13 @@ def silhouette_refine_sequence(frames: list[dict], enable: bool = True) -> None:
     for f in frames:
         f["side_phase_swapped"] = False
 
-    for i, (mp, _mpl, _vis, H, facing, *_rest) in enumerate(items):
-        kp = _sil_build_kp(mp, H, facing, P[i])
-        out = frames[i]["keypoints"]
-        # torso/head were recalibrated in-place on mp == out
-        for k in ("shoulder_l", "shoulder_r", "elbow_l", "elbow_r", "wrist_l", "wrist_r",
-                  "hip_l", "hip_r", "knee_l", "knee_r", "ankle_l", "ankle_r", "toe_l", "toe_r"):
+    for row, (mp, _mpl, _vis, H, facing, *_rest) in enumerate(items):
+        kp = _sil_build_kp(mp, H, facing, P[row])
+        out = frames[keep[row]]["keypoints"]
+        # torso/head were recalibrated in-place on mp == out; arms keep the
+        # high-resolution MediaPipe shoulder/wrist (the capsule fit pulled
+        # wrists onto the torso).  Only legs are replaced by the silhouette fit.
+        for k in ("hip_l", "hip_r", "knee_l", "knee_r", "ankle_l", "ankle_r", "toe_l", "toe_r"):
             out[k] = [round(float(np.clip(kp[k][0], 0, 1)), 5),
                       round(float(np.clip(kp[k][1], 0, 1)), 5)]
+        _refine_arms_with_silhouette(out, H, items[row][5])

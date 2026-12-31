@@ -4,3 +4,14 @@
 
 # WorkBuddy workspace metadata
 .workbuddy/
+
+# Python caches
+__pycache__/
+*.pyc
+
+# Blender backup files
+*.blend1
+
+# Tools runtime / generated data (extracted frames, uploads, preview bakes)
+Tools/pose_ui/work/
+Tools/work/

@@ -46,38 +46,17 @@ SKELETON_EDGES = (
     ("ankle_r", "toe_r"),
 )
 
-# Armature-space rest joint positions read from Assets/Characters/InsideBoy/inside_boy.blend.
-# Character faces +X, up is +Z, left is +Y, height ~1.15m.
-REST_JOINTS = {
-    "pelvis":     (0.0000,  0.0000,  0.0000),
-    "chest":      (0.0000,  0.0000,  0.2538),
-    "neck":       (0.0000,  0.0000,  0.2904),
-    "head_base":  (0.0000,  0.0000,  0.3318),
-    "head_top":   (0.0000,  0.0000,  0.5437),
-    "shoulder_l": (-0.0057,  0.0895,  0.2602),
-    "elbow_l":    (-0.0057,  0.2327,  0.2578),
-    "wrist_l":    (-0.0057,  0.3716,  0.2551),
-    "hand_end_l": (-0.0057,  0.4285,  0.2519),
-    "shoulder_r": (-0.0057, -0.0895,  0.2602),
-    "elbow_r":    (-0.0057, -0.2327,  0.2578),
-    "wrist_r":    (-0.0057, -0.3716,  0.2551),
-    "hand_end_r": (-0.0057, -0.4285,  0.2519),
-    "hip_l":      (-0.0028,  0.0528, -0.0284),
-    "knee_l":     (-0.0149,  0.0637, -0.2865),
-    "ankle_l":    (-0.0209,  0.0815, -0.5410),
-    "toe_base_l": ( 0.0727,  0.0885, -0.5782),
-    "toe_end_l":  ( 0.1249,  0.0925, -0.5815),
-    "hip_r":      (-0.0028, -0.0528, -0.0284),
-    "knee_r":     (-0.0149, -0.0637, -0.2865),
-    "ankle_r":    (-0.0209, -0.0815, -0.5410),
-    "toe_base_r": ( 0.0727, -0.0885, -0.5782),
-    "toe_end_r":  ( 0.1249, -0.0925, -0.5815),
-}
+# Active recognition rest joints (see reference_rig.py, INSIDE_RIG_PRIOR).
+# Default 'legacy' matches inside_boy.blend (pelvis at origin, ground -0.58146);
+# 'table' uses the canonical 1.62 m arms-down bone table (ground -0.705).
+from reference_rig import REST3D as _REF_REST3D, SIDE_Y as _SIDE_Y
+
+REST_JOINTS = {k: list(v) for k, v in _REF_REST3D.items()}
 
 # Lateral (Y) depth used for 2.5D sagittal-plane targets: near/far limbs stay separated.
 SIDE_Y = {
-    "l": 0.085,
-    "r": -0.085,
+    "l": _SIDE_Y,
+    "r": -_SIDE_Y,
 }
 
 # Bone head -> tail target-key mapping (or derived direction).

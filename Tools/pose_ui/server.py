@@ -30,17 +30,19 @@ PROJECT_DIR = TOOLS_DIR.parent
 UI_DIR = Path(__file__).resolve().parent
 WORK_ROOT = UI_DIR / "work"
 UPLOAD_DIR = WORK_ROOT / "uploads"
-DEFAULT_BLEND = PROJECT_DIR / "Assets" / "Characters" / "InsideBoy" / "inside_boy.blend"
+LEGACY_SOURCE_BLEND = PROJECT_DIR / "Assets" / "Characters" / "InsideBoy" / "inside_boy.blend"
+DEFAULT_BLEND = PROJECT_DIR / "Assets" / "Characters" / "InsideBoy" / "inside_boy_v2.blend"
 CREATE_CHARACTER_SCRIPT = TOOLS_DIR / "create_character_for_rig.py"
 DEFAULT_HEIGHT = 1.6
 BLENDER_EXE = Path("D:/Software/Blender-5.2/blender.exe")
 
 sys.path.insert(0, str(TOOLS_DIR))
 sys.path.insert(0, str(UI_DIR))
-from extract_frames import extract_exact_frames, draw_grid, probe_fps  # noqa: E402
+from extract_frames import extract_exact_frames, draw_grid, probe_fps, probe_frame_pts  # noqa: E402
 from preview_poses import draw_pose, sanity_check  # noqa: E402
 from pose_common import KEYPOINTS, empty_pose, validate_poses_data  # noqa: E402
 import pose_estimate  # noqa: E402
+import pose_rtmpose  # noqa: E402
 import pose3d  # noqa: E402
 
 try:
@@ -92,6 +94,63 @@ def resolve_video(video_arg: str) -> Path:
     return Path(video_arg)
 
 
+def _save_frame_silhouette(sil: dict, path: Path) -> bool:
+    """Composite a crop-space MediaPipe person mask into a 512x512 frame mask."""
+    try:
+        import cv2
+        mask = np.asarray(sil["mask"], dtype=np.float32)
+        x0, y0, x1, y1 = sil["window"]
+        size = 512
+        canvas = np.zeros((size, size), dtype=np.float32)
+        ix0, iy0 = int(round(x0 * size)), int(round(y0 * size))
+        ix1 = min(size, max(ix0 + 1, int(round(x1 * size))))
+        iy1 = min(size, max(iy0 + 1, int(round(y1 * size))))
+        if ix1 <= ix0 or iy1 <= iy0:
+            return False
+        m = cv2.resize(mask, (ix1 - ix0, iy1 - iy0), interpolation=cv2.INTER_AREA)
+        canvas[iy0:iy1, ix0:ix1] = m
+        Image.fromarray((np.clip(canvas, 0.0, 1.0) * 255).astype(np.uint8)).save(path)
+        return True
+    except Exception as exc:
+        print(f"[silhouette] save mask failed: {exc}", file=sys.stderr)
+        return False
+
+
+def retry_undetected_with_neighbor_crop(frames: list[dict]) -> None:
+    """Re-run the detector on undetected frames using a neighbor's person crop.
+
+    Full-frame MediaPipe can miss the tiny dark INSIDE figure on some frames,
+    while the zoomed crop window of an adjacent detected frame usually still
+    contains him.  This raises the recognized-frame rate without inventing pose.
+    """
+    good = [f for f in frames if f.get("detected")]
+    if not good:
+        return
+    for f in frames:
+        if f.get("detected"):
+            continue
+        raw = f.get("raw")
+        if not raw or not Path(raw).exists():
+            continue
+        ref = min(good, key=lambda g: abs(g["index"] - f["index"]))
+        pts = np.asarray([ref["keypoints"][k] for k in ref["keypoints"]], dtype=float)
+        bbox = pose_estimate._kp_span_bbox(pts, np.ones(len(pts)))
+        win = pose_estimate._crop_window(bbox, margin=0.45) if bbox is not None else None
+        if win is None:
+            continue
+        try:
+            est = pose_estimate.estimate_pose(Path(raw), forced_window=win)
+        except Exception:
+            continue
+        if not est.get("detected"):
+            continue
+        for k in ("keypoints", "facing", "confidence", "vis", "z", "near_side", "pose_backend"):
+            f[k] = est.get(k)
+        f["detected"] = True
+        f["crop_used"] = bool(est.get("crop"))
+        f["crop_retry_from"] = ref["index"]
+
+
 def run_extract(video: Path, start_ms: float, end_ms: float, count: int,
                 auto_pose: bool, scale: int = 4, video_url: str = "",
                 silhouette_fit: bool = True) -> dict:
@@ -110,8 +169,29 @@ def run_extract(video: Path, start_ms: float, end_ms: float, count: int,
 
     work = WORK_ROOT / clip_id_for(video)
     work.mkdir(parents=True, exist_ok=True)
-    times = ([start_ms] if count == 1 else
-             [start_ms + (end_ms - start_ms) * i / (count - 1) for i in range(count)])
+    if count == 1:
+        times = [start_ms]
+    else:
+        # Dense sampling: when enough frames are requested to cover the source
+        # frames inside [start, end], take every real source PTS in the range.
+        # Evenly spaced target times snapped to "latest PTS <= t" used to
+        # duplicate a frame and skip its neighbour, which read as a hitch.
+        times = None
+        try:
+            pts_ms = [round(p * 1000.0, 3) for p in probe_frame_pts(video)]
+            pre = [t for t in pts_ms if t <= start_ms + 0.5]
+            avail = ([pre[-1]] if pre else []) + [t for t in pts_ms
+                                                  if start_ms + 0.5 < t <= end_ms + 0.5]
+        except Exception:
+            avail = []
+        if avail and count >= len(avail):
+            times = avail
+        elif avail:
+            # Spread the requested count evenly over the real source frames.
+            idx = [round(i * (len(avail) - 1) / (count - 1)) for i in range(count)]
+            times = [avail[j] for j in idx]
+        if not times:
+            times = [start_ms + (end_ms - start_ms) * i / (count - 1) for i in range(count)]
     extracted = extract_exact_frames(video, times, work)
     frames = []
     for i, (raw, actual_ms) in enumerate(extracted):
@@ -121,8 +201,14 @@ def run_extract(video: Path, start_ms: float, end_ms: float, count: int,
             up = im.resize((w * scale, h * scale), Image.Resampling.LANCZOS)
         grid = draw_grid(up, t_ms, i)
         grid.save(work / f"frame_{i:02d}_grid.png")
-        est = pose_estimate.estimate_pose(raw) if auto_pose else {
+        est = pose_estimate.estimate_pose(raw, want_silhouette=True) if auto_pose else {
             "keypoints": empty_pose(), "facing": "right", "detected": False, "confidence": 0.0}
+        sil = est.pop("silhouette", None) if isinstance(est, dict) else None
+        mask_path = None
+        if sil is not None:
+            cand = work / f"mask_{i:02d}.png"
+            if _save_frame_silhouette(sil, cand):
+                mask_path = str(cand)
         entry = {
             "index": i,
             "timestamp_ms": round(t_ms, 3),
@@ -138,12 +224,20 @@ def run_extract(video: Path, start_ms: float, end_ms: float, count: int,
             "vis": est.get("vis"),
             "z": est.get("z"),
             "near_side": est.get("near_side"),
+            "crop_used": bool(est.get("crop")),
+            "pose_backend": est.get("pose_backend", "mediapipe"),
+            "mask": mask_path,
         }
         frames.append(entry)
         draw_pose(up, entry["keypoints"], entry["facing"]).save(entry["overlay"])
 
     if auto_pose:
+        retry_undetected_with_neighbor_crop(frames)
         pose_estimate.fill_missing_poses(frames)
+        # Side-view leg labels must alternate consistently over the whole clip;
+        # resolve them with a sequence-level pass before smoothing / 3D solve.
+        if any(f.get("pose_backend") == "rtmpose" for f in frames):
+            pose_rtmpose.correct_gait_leg_sides_sequence(frames)
         pose_estimate.silhouette_refine_sequence(frames, enable=silhouette_fit)
         pose_estimate.temporal_refine(frames)
         for entry in frames:
@@ -155,26 +249,40 @@ def run_extract(video: Path, start_ms: float, end_ms: float, count: int,
 
     # Solve fixed-bone-length 3D joints with one shared camera scale for the clip.
     solved3d = pose3d.solve_3d_sequence(frames, in_place=True) if auto_pose else []
+    if auto_pose:
+        pose3d.smooth_solved_sequence(solved3d)
     for entry, p3 in zip(frames, solved3d):
         entry["pose3d"] = p3
         entry["keypoints3d"] = p3["joints"]
+        # The 3D solver enforces fixed rig bone lengths, so its exact 2D
+        # projection differs a few percent from the raw 2D detector joints.
+        # Use that projection as the stored 2D pose so the 2D and 3D
+        # skeletons overlap pixel-for-pixel (also fixes derived head, which
+        # used to lag at chest x).  Manual edits still keep their own 2D.
+        proj = pose3d.project_3d_to_2d(p3["joints"], p3)
+        if proj:
+            entry["keypoints"] = {
+                k: [round(float(proj[k][0]), 5), round(float(proj[k][1]), 5)]
+                for k in entry["keypoints"] if k in proj
+            }
+        entry["warnings"] = sanity_check(entry["keypoints"])
+        if auto_pose:
+            with Image.open(entry["grid"]) as gim:
+                draw_pose(gim, entry["keypoints"], entry["facing"]).save(entry["overlay"])
 
     poses = {
         "video": str(video),
         "video_url": video_url,
         "start_ms": start_ms,
         "end_ms": end_ms,
-        "count": count,
+        "count": len(frames),
         "fps": probe_fps(video) or 24,
         "near_side": frames[0].get("near_side") if frames else None,
         "rig3d": pose3d.rig_info(),
-        "frames": [
-            {"index": f["index"], "timestamp_ms": f["timestamp_ms"],
-             "facing": f["facing"], "detected": f["detected"],
-             "keypoints": f["keypoints"],
-             "pose3d": f.get("pose3d"), "keypoints3d": f.get("keypoints3d")}
-            for f in frames
-        ],
+        # Keep every per-frame field (confidence, vis, z, near_side, crop_used,
+        # warnings...): later API calls re-read poses.json and rely on them,
+        # e.g. silhouette_refine_sequence skips head re-anchoring on crop frames.
+        "frames": [dict(f) for f in frames],
     }
     (work / "poses.json").write_text(json.dumps(poses, ensure_ascii=False, indent=2), encoding="utf-8")
     (work / "manifest.json").write_text(json.dumps({"frames": [
@@ -193,6 +301,7 @@ def run_extract(video: Path, start_ms: float, end_ms: float, count: int,
              "detected": f["detected"], "confidence": f.get("confidence", 0.0),
              "facing": f["facing"], "warnings": f.get("warnings", []),
              "warning": f.get("warning", ""),
+             "pose_backend": f.get("pose_backend", "mediapipe"),
              "raw_url": f"/work/{work.name}/frame_{f['index']:02d}.png",
              "size": f["size"],
              "grid_url": f"/work/{work.name}/frame_{f['index']:02d}_grid.png",
@@ -208,7 +317,7 @@ def solve_3d_for_frame(keypoints: dict, facing: str, meta: dict | None,
                        first_pelvis_u: float, preserve: dict | None = None) -> dict:
     """Solve 3D for one edited 2D frame, keeping the clip's shared scale if known."""
     if meta and meta.get("scale"):
-        ground_v = max(float(keypoints[k][1]) for k in ("ankle_l", "ankle_r", "toe_l", "toe_r"))
+        ground_v = pose3d._ground_v(keypoints, float(meta["scale"]))
         P, _err = pose3d._solve_3d_fixed_scale(
             keypoints, float(meta["scale"]), facing, 0.0,
             float(meta.get("u0", first_pelvis_u)), ground_v,
@@ -244,14 +353,26 @@ def load_work_result(work: Path) -> dict:
     frames = []
     for pf in poses["frames"]:
         i = pf["index"]
+        kp = pf["keypoints"]
+        if pf.get("keypoints3d") and pf.get("pose3d"):
+            try:
+                proj = pose3d.project_3d_to_2d(pf["keypoints3d"], pf["pose3d"])
+                if "head" in proj:
+                    kp = dict(kp)
+                    kp["head"] = proj["head"]
+            except Exception:
+                pass
         frames.append({
             "index": i, "timestamp_ms": pf["timestamp_ms"],
             "detected": pf.get("detected", True), "confidence": pf.get("confidence", 1.0),
-            "facing": pf.get("facing", "right"), "warnings": sanity_check(pf["keypoints"]),
+            "vis": pf.get("vis"), "z": pf.get("z"), "near_side": pf.get("near_side"),
+            "crop_used": bool(pf.get("crop_used", False)),
+            "pose_backend": pf.get("pose_backend", "mediapipe"),
+            "facing": pf.get("facing", "right"), "warnings": sanity_check(kp),
             "warning": "", "raw_url": f"/work/{work.name}/frame_{i:02d}.png",
             "grid_url": f"/work/{work.name}/frame_{i:02d}_grid.png",
             "overlay_url": f"/work/{work.name}/preview_{i:02d}.png",
-            "keypoints": pf["keypoints"],
+            "keypoints": kp,
             "pose3d": pf.get("pose3d"), "keypoints3d": pf.get("keypoints3d"),
         })
     video_url = poses.get("video_url", "")
@@ -297,6 +418,9 @@ def swap_sides(work: Path, scope: str = "frame", index: int = 0) -> dict:
         pf = frames[i]
         kp = swap_lr_2d(pf["keypoints"])
         solved = solve_3d_for_frame(kp, pf["facing"], pf.get("pose3d"), first_u)
+        proj = pose3d.project_3d_to_2d(solved["joints"], solved)
+        if "head" in proj:
+            kp["head"] = proj["head"]
         pf["keypoints"] = kp
         pf["pose3d"] = solved
         pf["keypoints3d"] = solved["joints"]
@@ -386,6 +510,13 @@ def save_pose_and_overlay(work: Path, index: int, keypoints: dict | None, facing
         pf["pose3d"] = solved
         pf["keypoints3d"] = J3
         meta = solved
+        if "head" not in edited3:
+            j2 = pose3d.project_3d_to_2d(J3, solved)
+            if "head" in j2:
+                kp_synced = dict(pf.get("keypoints") or keypoints)
+                kp_synced["head"] = j2["head"]
+                pf["keypoints"] = kp_synced
+                keypoints = kp_synced
 
     pf["facing"] = facing
     pf["detected"] = True
@@ -669,6 +800,32 @@ def mirror_half_cycle(work: Path, start_frame: int | None = None) -> dict:
     }
 
 
+def smooth_poses(work: Path, strength: str = "standard") -> dict:
+    """Temporally smooth noisy 3D annotations with the shared polish undo chain."""
+    poses_path = work / "poses.json"
+    poses = json.loads(poses_path.read_text(encoding="utf-8"))
+    src = poses["frames"]
+    if len(src) < 3:
+        raise ValueError("时序平滑至少需要 3 帧")
+    backup, stamp = _next_polish_backup(work, poses_path)
+    solved, report = pose3d.smooth_sequence(
+        [{"keypoints": f["keypoints"], "keypoints3d": f["keypoints3d"],
+          "pose3d": f.get("pose3d"), "facing": f.get("facing", "right")}
+         for f in src], strength=strength)
+    for pf, sf in zip(src, solved):
+        pf["keypoints"] = sf["keypoints"]
+        pf["keypoints3d"] = sf["keypoints3d"]
+        pf["pose3d"] = sf["pose3d"]
+        pf["warnings"] = sanity_check(sf["keypoints"])
+    poses["last_polish"] = {
+        "backup": backup.name, "at": stamp, "mode": "smooth",
+        "strength": strength, "report": report,
+    }
+    poses_path.write_text(json.dumps(poses, ensure_ascii=False, indent=2), encoding="utf-8")
+    _redraw_previews(work, src)
+    return {"report": report, "backup": backup.name, "last_polish": poses["last_polish"]}
+
+
 def undo_polish(work: Path) -> dict:
     """Restore the exact poses.json from the last polish backup."""
     poses_path = work / "poses.json"
@@ -689,7 +846,7 @@ def undo_polish(work: Path) -> dict:
 
 
 def create_character_blend(folder: Path, height: float,
-                           source_blend: Path = DEFAULT_BLEND) -> tuple[Path, float, str]:
+                           source_blend: Path = LEGACY_SOURCE_BLEND) -> tuple[Path, float, str]:
     """Adapt the original inside_boy.blend meshes onto the simplified 19-bone rig at `height`."""
     if not (0.6 <= height <= 2.5):
         raise ValueError("人物身高需在 0.6..2.5 m 之间")
@@ -716,12 +873,8 @@ def create_character_blend(folder: Path, height: float,
     return out, float(m.group(1)), "\n".join(text.splitlines()[-20:])
 
 
-def run_bake(work: Path, action_name: str, in_place: bool, fps: float,
-             blend_path: Path, hand_pose: str = "none", scale: float = 1.0) -> dict:
-    if not blend_path.exists():
-        raise FileNotFoundError(f"blend 不存在: {blend_path}")
-    poses_path = work / "poses.json"
-    pose_data = json.loads(poses_path.read_text(encoding="utf-8"))
+def validate_poses_for_bake(work: Path) -> None:
+    pose_data = json.loads((work / "poses.json").read_text(encoding="utf-8"))
     validate_poses_data(pose_data)
     for i, pf in enumerate(pose_data["frames"]):
         if pf.get("keypoints3d"):
@@ -731,29 +884,109 @@ def run_bake(work: Path, action_name: str, in_place: bool, fps: float,
         if h < 0.02:
             raise ValueError(f"第 {i} 帧关键点无效（头-踝高度 {h:.3f}），请先拖拽修正或复制相邻帧")
 
+
+def build_bake_cmd(poses_path: Path, out_blend: Path, fps: float, action_name: str,
+                   in_place: bool, hand_pose: str, scale: float, source_blend: Path) -> list[str]:
+    cmd = [
+        str(BLENDER_EXE), "--background", str(source_blend),
+        "--python", str(TOOLS_DIR / "bake_poses_to_blender.py"),
+        "--",
+        "--poses", str(poses_path),
+        "--out", str(out_blend),
+        "--fps", str(fps),
+        "--action-name", action_name,
+        "--root-motion" if not in_place else "--in-place",
+        "--hand-pose", hand_pose,
+        # Torso lean in the source is real animation (RTMPose ~27-35 deg forward
+        # lean); the old physiological clamp pinned Pelvis/Spine/Chest to a
+        # constant 18/20/28 deg, freezing the upper body in the GLB preview.
+        "--no-torso-limit",
+        # Limb direction limits are also wrong here: the 3D joints already
+        # come from a fixed-bone-length solve, and clamping deflections from
+        # rest (or knee/elbow hinge angles) distorted limbs and flattened the
+        # leg swing.  Directions are now taken straight from the target joints.
+        "--no-limb-limit",
+        # 3D crouch/bounce moves the pelvis up to ~0.24 m below rest height;
+        # the old 0.15 m clamp distorted Pelvis pitch and killed vertical bounce.
+        "--root-shift-max", "0.40",
+    ]
+    if abs(scale - 1.0) > 1e-6:
+        cmd += ["--scale", f"{scale:.8f}"]
+    return cmd
+
+
+def run_bake(work: Path, action_name: str, in_place: bool, fps: float,
+             blend_path: Path, hand_pose: str = "none", scale: float = 1.0) -> dict:
+    if not blend_path.exists():
+        raise FileNotFoundError(f"blend 不存在: {blend_path}")
+    validate_poses_for_bake(work)
+
     # One-time backup before touching the user's .blend
     backup = blend_path.with_name(blend_path.stem + "_before_pose_ui.blend")
     if not backup.exists():
         shutil.copy2(blend_path, backup)
 
-    cmd = [
-        str(BLENDER_EXE), "--background", str(blend_path),
-        "--python", str(TOOLS_DIR / "bake_poses_to_blender.py"),
-        "--",
-        "--poses", str(poses_path),
-        "--out", str(blend_path),
-        "--fps", str(fps),
-        "--action-name", action_name,
-        "--root-motion" if not in_place else "--in-place",
-        "--hand-pose", hand_pose,
-    ]
-    if abs(scale - 1.0) > 1e-6:
-        cmd += ["--scale", f"{scale:.8f}"]
+    cmd = build_bake_cmd(work / "poses.json", blend_path, fps, action_name,
+                         in_place, hand_pose, scale, blend_path)
     proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=180)
     lines = (proc.stdout + "\n" + proc.stderr).splitlines()
     ok = proc.returncode == 0 and "Action '" in proc.stdout and "Traceback" not in proc.stdout + "\n" + proc.stderr
     return {"ok": ok, "returncode": proc.returncode, "log": "\n".join(lines[-40:]),
             "blend_path": str(blend_path), "backup": str(backup), "action_name": action_name}
+
+
+GLB_EXPORT_EXPR = """
+import bpy, sys
+out = sys.argv[sys.argv.index('--') + 1]
+bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_animations=True,
+    export_animation_mode='ACTIVE_ACTIONS', export_force_sampling=True,
+    export_frame_range=True, export_yup=True, export_skins=True, export_materials='EXPORT')
+print('GLB_EXPORTED', out)
+"""
+
+
+def preview_glb(work: Path, action_name: str, in_place: bool, fps: float,
+                blend_path: Path, hand_pose: str = "none", scale: float = 1.0) -> dict:
+    """Bake with the exact same pipeline into a temporary .blend, export animated GLB.
+
+    `blend_path` is only read, never modified; the user can preview in the browser
+    before committing via /api/bake.
+    """
+    if not blend_path.exists():
+        raise FileNotFoundError(f"blend 不存在: {blend_path}")
+    validate_poses_for_bake(work)
+
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    out_dir = WORK_ROOT / "previews" / f"{work.name}_{stamp}"
+    n = 1
+    while out_dir.exists():
+        out_dir = WORK_ROOT / "previews" / f"{work.name}_{stamp}_{n}"
+        n += 1
+    out_dir.mkdir(parents=True, exist_ok=True)
+    baked = out_dir / "preview.blend"
+    glb = out_dir / "preview.glb"
+
+    cmd = build_bake_cmd(work / "poses.json", baked, fps, action_name,
+                         in_place, hand_pose, scale, blend_path)
+    proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=180)
+    lines = (proc.stdout + "\n" + proc.stderr).splitlines()
+    if proc.returncode != 0 or "Action '" not in proc.stdout or "Traceback" in proc.stdout + "\n" + proc.stderr:
+        raise RuntimeError("预览烘焙失败:\n" + "\n".join(lines[-25:]))
+
+    exp = subprocess.run([str(BLENDER_EXE), "--background", str(baked),
+                          "--python-expr", GLB_EXPORT_EXPR, "--", str(glb)],
+                         capture_output=True, text=True, errors="replace", timeout=180)
+    if not glb.is_file() or "GLB_EXPORTED" not in exp.stdout:
+        raise RuntimeError("GLB 导出失败:\n" + "\n".join((exp.stdout + "\n" + exp.stderr).splitlines()[-25:]))
+    # Keep only the 5 most recent preview folders so GLB caches don't pile up.
+    previews_root = WORK_ROOT / "previews"
+    old = sorted([p for p in previews_root.iterdir() if p.is_dir() and p != out_dir],
+                 key=lambda p: p.stat().st_mtime, reverse=True)
+    for p in old[4:]:
+        shutil.rmtree(p, ignore_errors=True)
+    return {"ok": True, "glb_url": "/work/previews/" + urllib.parse.quote(out_dir.name) + "/preview.glb",
+            "blend_path": str(blend_path), "action_name": action_name,
+            "log": "\n".join(lines[-15:])}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -807,12 +1040,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": str(exc)}, 400)
             return
         if url.path == "/api/status":
+            rtm_ok = bool(pose_rtmpose.available())
             self._json({
                 "blend": str(DEFAULT_BLEND),
                 "blend_exists": DEFAULT_BLEND.exists(),
                 "blender": str(BLENDER_EXE),
                 "blender_exists": BLENDER_EXE.exists(),
                 "pose_model": pose_estimate.MODEL_PATH.exists(),
+                "pose_backend": "RTMPose" if rtm_ok else "MediaPipe",
+                "rtmpose_model": str(pose_rtmpose.model_path() or ""),
                 "ffmpeg": FFMPEG,
             })
             return
@@ -825,6 +1061,7 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 ctype = ("video/mp4" if p.suffix.lower() == ".mp4" else
                          "image/png" if p.suffix.lower() == ".png" else
+                         "model/gltf-binary" if p.suffix.lower() == ".glb" else
                          "application/octet-stream")
                 data = p.read_bytes()
                 rng = self.headers.get("Range", "")
@@ -858,6 +1095,7 @@ class Handler(BaseHTTPRequestHandler):
                 dest = UPLOAD_DIR / f"{int(time.time())}_{name}"
                 dest.write_bytes(self._body())
                 self._json({"video": str(dest), "name": name, "size": dest.stat().st_size,
+                            "fps": round(probe_fps(dest) or 30.0, 3),
                             "video_url": f"/work/uploads/{dest.name}"})
                 return
 
@@ -918,6 +1156,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(res)
                 return
 
+            if url.path == "/api/smooth":
+                b = self._json_body()
+                res = smooth_poses(Path(b["work_dir"]), b.get("strength", "standard"))
+                self._json(res)
+                return
+
             if url.path == "/api/polish_undo":
                 b = self._json_body()
                 res = undo_polish(Path(b["work_dir"]))
@@ -941,7 +1185,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(res)
                 return
 
-            if url.path == "/api/bake":
+            if url.path in ("/api/preview_glb", "/api/bake"):
                 b = self._json_body()
                 raw_path = str(b.get("blend_path") or "").strip()
                 target = Path(raw_path) if raw_path else DEFAULT_BLEND
@@ -955,9 +1199,10 @@ class Handler(BaseHTTPRequestHandler):
                 if is_folder:
                     target, scale, create_log = create_character_blend(target, height)
                     created = str(target)
-                res = run_bake(Path(b["work_dir"]), b.get("action_name", "InsideBoy_VideoMotion"),
-                               bool(b.get("in_place", True)), float(b.get("fps", 24)),
-                               target, b.get("hand_pose", "none"), scale=scale)
+                fn = preview_glb if url.path == "/api/preview_glb" else run_bake
+                res = fn(Path(b["work_dir"]), b.get("action_name", "InsideBoy_VideoMotion"),
+                         bool(b.get("in_place", True)), float(b.get("fps", 24)),
+                         target, b.get("hand_pose", "none"), scale=scale)
                 res["created_blend"] = created
                 res["character_height"] = height if is_folder else None
                 res["rig_scale"] = scale
