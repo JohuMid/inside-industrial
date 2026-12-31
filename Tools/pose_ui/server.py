@@ -251,6 +251,15 @@ def run_extract(video: Path, start_ms: float, end_ms: float, count: int,
     solved3d = pose3d.solve_3d_sequence(frames, in_place=True) if auto_pose else []
     if auto_pose:
         pose3d.smooth_solved_sequence(solved3d)
+        # Temporally smoothing the raw solve pulls the hip sockets back to a
+        # square hip line (its PBD re-symmetrizes hips each iteration), so the
+        # stride-driven pelvis yaw is re-applied on the smoothed sequence.
+        for item in solved3d:
+            P = pose3d.dict_to_joints(item["joints"])
+            P = pose3d.apply_pelvis_yaw(P)
+            P[:, 0] -= P[pose3d._JIDX["pelvis"], 0]
+            item["joints"] = pose3d.joint_dict(P)
+            item["bone_error"] = round(pose3d.max_bone_error(P), 6)
     for entry, p3 in zip(frames, solved3d):
         entry["pose3d"] = p3
         entry["keypoints3d"] = p3["joints"]

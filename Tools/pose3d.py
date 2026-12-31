@@ -309,6 +309,48 @@ def _ground_shift(P: np.ndarray) -> np.ndarray:
     return P
 
 
+# Pelvis yaw (about the vertical axis) per degree of half thigh split.
+# A real run counter-rotates the pelvis against the shoulders by roughly
+# +/-5-10 deg; the thigh split reaches ~+/-40 deg here -> ~+/-7 deg.
+PELVIS_YAW_GAIN = 0.18
+
+
+def _thigh_lean(P: np.ndarray, side: str) -> float:
+    """Thigh direction angle in the sagittal plane (deg, + = forward/+X)."""
+    v = P[_JIDX[f"knee_{side}"]] - P[_JIDX[f"hip_{side}"]]
+    return math.degrees(math.atan2(float(v[0]), -float(v[2])))
+
+
+def apply_pelvis_yaw(P: np.ndarray) -> np.ndarray:
+    """Turn the pelvis about the vertical axis with the stride.
+
+    In a pure side view both hip keypoints project onto almost the same X, so
+    the 2D->3D solve has no signal for pelvis rotation and leaves the hip line
+    square (0 deg) while the shoulder line visibly twists with the arm swing.
+    That made the baked run look rigid at the hips.  Running gait
+    counter-rotates the pelvis against the shoulders: the hip on the
+    leading-leg side swings forward.  Drive the missing yaw from the solved
+    thigh split so the hip line turns ~+/-7 deg toward the leading leg, then
+    restore exact leg bone lengths / ground contact with the hip sockets pinned.
+    """
+    lean_l = _thigh_lean(P, "l")
+    lean_r = _thigh_lean(P, "r")
+    yaw = math.radians(PELVIS_YAW_GAIN * 0.5 * (lean_l - lean_r))
+    if abs(yaw) < 1e-4:
+        return P
+    out = P.copy()
+    center = out[_JIDX["pelvis"]].copy()
+    R = _rodrigues(np.array([0.0, 0.0, 1.0]), yaw)
+    for k in ("hip_l", "hip_r"):
+        i = _JIDX[k]
+        out[i] = center + R @ (out[i] - center)
+    out = _project_lengths(out, np.zeros(len(ALL_JOINTS)), iters=12,
+                           alpha=0.0, beta=0.0, target=out, rigid_hips=False,
+                           pin_joints=("hip_l", "hip_r"))
+    out = _ground_shift(out)
+    return out
+
+
 def _initial_layout(anchors: dict[str, np.ndarray], P: np.ndarray) -> np.ndarray:
     """Initialize joints from anchors, then enforce lengths top-down once."""
     P = P.copy()
@@ -416,6 +458,7 @@ def solve_3d_from_2d(kp: dict[str, list[float]], facing: str = "right",
     P = _ground_shift(P)
     P = _project_lengths(P, np.zeros(len(ALL_JOINTS)), iters=60, alpha=0.0, beta=0.0, target=P, rigid_hips=True)
     P = _straighten_head_chain(P)
+    P = apply_pelvis_yaw(P)
 
     # Keep in-place root X at 0 (root_motion otherwise preserves the screen trajectory).
     if in_place or not root_motion:
@@ -483,6 +526,8 @@ def _solve_3d_fixed_scale(kp: dict[str, list[float]], scale: float, facing: str,
     # PBD moves head_base/head_top; refresh the derived head and keep the head
     # chain collinear (no arbitrary side flips of the tiny Neck bone).
     P = _straighten_head_chain(P)
+    if not preserve:
+        P = apply_pelvis_yaw(P)
     err = 0.0
     for k2, j3 in KP2_TO_JOINT3.items():
         i = _JIDX[j3]
