@@ -152,12 +152,27 @@ def _detect_variants(landmarker, variants: list[np.ndarray], want_masks: bool = 
 
     With `want_masks=True` each item also carries MediaPipe's person
     segmentation mask (crop-space 0..1 float map) as a 4th element.
+
+    MediaPipe 0.10.x returns the float32 segmentation mask with 16-byte row
+    alignment.  When the image width is not a multiple of 4 the row step gets
+    padded, `Image.numpy_view()` takes a C++ realign path and the process
+    aborts (`image_frame.cc: Check failed: 1 == ChannelSize() (1 vs. 4)`),
+    which killed server.py mid-request and surfaced in the Web UI as
+    "Failed to fetch".  Right-padding the detector input by <=3 columns keeps
+    the mask contiguous; the padding is stripped from the mask and the
+    normalized landmark x is rescaled back to the original width.
     """
     import mediapipe as mp
     out = []
     for arr in variants:
+        h, w = arr.shape[:2]
+        pad = (-w) % 4
+        if pad:
+            arr_in = np.pad(arr, ((0, 0), (0, pad), (0, 0)), mode="edge")
+        else:
+            arr_in = arr
         try:
-            det = landmarker.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(arr)))
+            det = landmarker.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(arr_in)))
         except Exception as exc:
             print(f"[pose_estimate] detect failed: {exc}", file=sys.stderr)
             continue
@@ -166,6 +181,8 @@ def _detect_variants(landmarker, variants: list[np.ndarray], want_masks: bool = 
         p = det.pose_landmarks[0]
         vis = np.array([getattr(q, "visibility", 1.0) for q in p], dtype=float)
         xy = np.array([[q.x, q.y] for q in p], dtype=float)
+        if pad:
+            xy[:, 0] *= (w + pad) / float(w)
         z = np.array([getattr(q, "z", 0.0) for q in p], dtype=float)
         if want_masks:
             seg = None
@@ -174,6 +191,8 @@ def _detect_variants(landmarker, variants: list[np.ndarray], want_masks: bool = 
                 m = np.asarray(masks[0].numpy_view(), dtype=np.float32)
                 if m.ndim == 3:
                     m = m[:, :, 0]
+                if pad:
+                    m = m[:, :w]
                 seg = np.clip(m, 0.0, 1.0).copy()
             out.append((xy, vis, z, seg))
         else:
